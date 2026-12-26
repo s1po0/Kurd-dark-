@@ -37,7 +37,7 @@ export class Hud {
   private build(): void {
     this.root.innerHTML = `
       <div id="topbar" style="display:flex;gap:14px;align-items:center;padding:8px 12px;background:linear-gradient(#1a1410f2,#1a1410cc);font-size:13px;flex-wrap:wrap;pointer-events:auto">
-        <b style="color:#ffd76a">⚔ KurdCastle</b>
+        <b style="color:#ffd76a;font-family:Georgia,'Times New Roman',serif;letter-spacing:0.5px;font-size:15px">⚔ KurdCastle</b>
         <span id="stat-date"></span>
         <span id="stat-gold" style="color:#ffd76a"></span>
         <span id="stat-troops" ></span>
