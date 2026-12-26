@@ -41,11 +41,15 @@ Deploy: GitHub Pages via `.github/workflows/pages.yml` (auto on push to main) �
 | M11c | Character creator (3D preview, morph sliders, swatches) + save v2 with v1 migration | ✅ done | 5a59498 |
 | M12 | Castle grandeur (concentric walls, great keep, 8+ towers, bailey) + clear settlement courtyards | ✅ done | 9b2a4f3 |
 | M13a | Terrain splat layers + blended detail normals (r170 derivative TBN) | ✅ done | d29e637 |
+| M13b | Post-processing tiers (GTAO/bloom/SMAA) + day/night sky driven by game clock | ✅ done | (this commit) |
+| M14 | Performance pass (mobile default medium, adaptive pixel-ratio governor, 10Hz labels) | ✅ done | (this commit) |
+| M15 | Bannerlord-style opening (story intro + tutorial battle + starting quest) | ✅ done | (this commit) |
 
 ## Design
 
 Full design document: [`docs/GDD.md`](docs/GDD.md) — systems, formulas, unit stats, faction lore, acceptance criteria.
 Changelog: [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
+RPG mode plan (M16): [`docs/PLAN-RPG.md`](docs/PLAN-RPG.md).
 Asset sources & licenses: [`CREDITS.md`](CREDITS.md).
 Upstream agent skills manifest: [`skills/upstream/README.md`](skills/upstream/README.md).
 

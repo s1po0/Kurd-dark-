@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { writeFileSync } from 'node:fs';
 
-const server = spawn('npx', ['vite', 'preview', '--port', '4173', '--strictPort'], {
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', '4173', '--strictPort'], {
   cwd: process.cwd(),
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -13,7 +13,10 @@ server.stderr.on('data', (d) => (serverOut += d));
 
 async function waitForServer() {
   for (let i = 0; i < 40; i++) {
-    if (serverOut.includes('4173')) return;
+    if (serverOut.includes('Local:')) return;
+    if (serverOut.includes('already in use') || serverOut.includes('EADDRINUSE')) {
+      throw new Error('port 4173 occupied by orphan preview: ' + serverOut);
+    }
     await sleep(250);
   }
   throw new Error('preview server did not start: ' + serverOut);
@@ -45,8 +48,26 @@ try {
   await sleep(2500);
   await snap('shot-creator.png');
   await page.click('#cr-confirm');
-  await sleep(1500);
+  await sleep(1200);
+  await snap('shot-intro.png');
+  await page.click('#in-skip');
+  await sleep(800);
   await snap('shot-campaign.png');
+
+  await page.evaluate(() => window.__kurd.setQuality('high'));
+  await sleep(2500);
+  await snap('shot-high.png');
+  await page.evaluate(() => window.__kurd.setTime(22 * 60));
+  await sleep(1200);
+  await snap('shot-night.png');
+  await page.evaluate(() => window.__kurd.setTime(18 * 60 + 10));
+  await sleep(1200);
+  await snap('shot-dusk.png');
+  await page.evaluate(() => {
+    window.__kurd.setTime(8 * 60);
+    window.__kurd.setQuality('low');
+  });
+  await sleep(600);
 
   const hudText = await page.textContent('#topbar');
   console.log('HUD:', hudText.replace(/\s+/g, ' ').trim());
