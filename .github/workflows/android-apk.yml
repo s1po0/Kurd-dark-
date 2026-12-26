@@ -33,8 +33,10 @@ jobs:
             -dname "CN=KurdCastle, OU=Game, O=Sipan, L=Zagros, C=IQ"
       - name: Prepare TWA manifest
         run: cp android/twa-manifest.json twa-manifest.json
-      - name: Point Bubblewrap at runner JDK and SDK
-        run: bubblewrap updateConfig --jdkPath="$JAVA_HOME" --androidSdkPath="$ANDROID_SDK_ROOT"
+      - name: Pre-seed Bubblewrap config (first run otherwise prompts to install JDK/SDK)
+        run: |
+          mkdir -p "$HOME/.bubblewrap"
+          printf '{"jdkPath":"%s","androidSdkPath":"%s"}\n' "$JAVA_HOME" "$ANDROID_SDK_ROOT" > "$HOME/.bubblewrap/config.json"
       - name: Serve built PWA locally so icon downloads work before Pages is live
         run: |
           python3 -m http.server 8080 --directory dist &
