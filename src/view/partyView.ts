@@ -5,12 +5,12 @@ import { FACTIONS } from '../../data/factions';
 import { troop } from '../../data/troops';
 import { buildSoldierBody, buildSoldierKit, buildArcherBody, buildHorse } from './soldiers';
 import { Flag } from './flags';
+import { partyShowCap } from '../core/settings';
 
 const MAX_INF = 420;
 const MAX_ARCH = 260;
 const MAX_KIT = 680;
 const MAX_HORSE = 260;
-const PER_PARTY = 24;
 
 export class PartyView {
   readonly group = new THREE.Group();
@@ -96,9 +96,9 @@ export class PartyView {
 
       let count = 0;
       for (const s of p.troops) count += s.count;
-      const shown = Math.min(count, PER_PARTY);
+      const shown = Math.min(count, partyShowCap());
       const cols = Math.ceil(Math.sqrt(shown));
-      const per = Math.max(1, Math.floor(PER_PARTY / Math.max(1, p.troops.length)));
+      const per = Math.max(1, Math.floor(partyShowCap() / Math.max(1, p.troops.length)));
 
       let acc = 0;
       let stackIdx = 0;

@@ -5,6 +5,7 @@ import { Rng } from '../core/rng';
 import { buildSoldierBody, buildSoldierKit, buildArcherBody, buildHorse } from './soldiers';
 import { mergeParts, cyl, cone, ico } from './geometry';
 import { Flag } from './flags';
+import { unitCapPerSide } from '../core/settings';
 
 const RES = 97;
 
@@ -169,14 +170,18 @@ export class BattleView {
     let iArch = 0;
     let iKit = 0;
     let iHorse = 0;
+    const sideShown = [0, 0];
+    const cap = unitCapPerSide();
 
     for (const u of sim.units) {
+      if (sideShown[u.side] >= cap) continue;
       const y = sim.heightAt(u.x, u.z);
       const dead = u.state === 'dead';
       const mounted = u.category === 'cavalry' || u.category === 'horseArcher';
       const archer = u.category === 'archer' || u.category === 'horseArcher';
 
       if (dead && Math.abs(u.z) > FIELD_SIZE / 2 + 3) continue;
+      sideShown[u.side]++;
 
       this.e.set(dead ? Math.PI / 2 : 0, u.facing, 0);
       this.q.setFromEuler(this.e);
