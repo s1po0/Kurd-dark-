@@ -30,6 +30,8 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm install -g @bubblewrap/cli
       - run: npx playwright install chromium-headless-shell
+      - run: npm run assets
+      - run: npm run bake:trees
       - run: node scripts/make-icons.mjs
       - run: npm run build
       - name: Generate signing key

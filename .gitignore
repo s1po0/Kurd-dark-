@@ -7,6 +7,10 @@ build/
 out/
 *.log
 
+# Generated assets (fetched/baked at build time, never committed)
+.assets-cache/
+public/assets/
+
 # Environment
 .env
 .env.local
