@@ -7,7 +7,7 @@ import { Rng } from '../core/rng';
 import { settings } from '../core/settings';
 import { mergeParts, cyl, cone, ico } from './geometry';
 import { createWater } from './water';
-import { basicPbrMaterial, loadWorldSets, pbrDebug } from './pbr';
+import { basicPbrMaterial, loadWorldSets, pbrDebug, splatTerrainMaterial } from './pbr';
 import { buildGrass } from './grass';
 
 const RES = 257;
@@ -168,8 +168,8 @@ export function buildTerrainView(terrain: Terrain, seed: number, settlements: Se
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  const ground = basicPbrMaterial();
-  loadWorldSets().then((s) => ground.apply(s.grass)).catch(() => {});
+  const ground = splatTerrainMaterial(0.32);
+  loadWorldSets().then((s) => ground.apply(s)).catch(() => {});
   const terrainMesh = new THREE.Mesh(geo, ground.material);
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);

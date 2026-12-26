@@ -197,6 +197,28 @@ vec4 splA(sampler2D t) { return texture2D(t, splUV()); }
 vec4 splB(sampler2D t) { return texture2D(t, splUV()); }
 vec4 splC(sampler2D t) { return texture2D(t, splUV()); }
 `;
+const SPLAT_NOR = `
+vec3 swN = splatW();
+vec3 nA = texture2D(uNor, splUV()).xyz * 2.0 - 1.0;
+vec3 nB = triSampleB(uNorB).xyz * 2.0 - 1.0;
+vec3 nC = triSampleC(uNorC).xyz * 2.0 - 1.0;
+vec3 mapN = normalize(nA * swN.x + nB * swN.y + nC * swN.z);
+vec3 detN = texture2D(uNor, splUV() * 6.7).xyz * 2.0 - 1.0;
+mapN = normalize(mix(mapN, detN, 0.35));
+mapN.xy *= 0.85;
+vec3 q0 = dFdx(-vViewPosition);
+vec3 q1 = dFdy(-vViewPosition);
+vec2 st0 = dFdx(splUV());
+vec2 st1 = dFdy(splUV());
+vec3 q1p = cross(q1, normal);
+vec3 q0p = cross(normal, q0);
+vec3 T = q1p * st0.x + q0p * st1.x;
+vec3 B = q1p * st0.y + q0p * st1.y;
+float det = max(dot(T, T), dot(B, B));
+float scl = det == 0.0 ? 0.0 : inversesqrt(det);
+mat3 tbn = mat3(T * scl, B * scl, normal);
+normal = normalize(tbn * mapN);
+`;
 
 export function splatTerrainMaterial(scale: number): {
   material: THREE.MeshStandardMaterial;
@@ -229,7 +251,7 @@ export function splatTerrainMaterial(scale: number): {
         vec3 swR = splatW();
         float roughnessFactor = roughness * (splA(uRough).g * swR.x + splB(uRoughB).g * swR.y + splC(uRoughC).g * swR.z);
       `)
-      .replace('#include <normal_fragment_maps>', '');
+      .replace('#include <normal_fragment_maps>', SPLAT_NOR);
   };
   mat.customProgramCacheKey = () => 'splat-terrain';
   return {
