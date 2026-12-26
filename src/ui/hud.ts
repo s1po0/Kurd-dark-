@@ -6,6 +6,7 @@ import { FACTIONS } from '../../data/factions';
 import { troop } from '../../data/troops';
 import { worldToScene } from '../view/terrainMesh';
 import { recruit, upgradeStack, sellPrisoners, recruitPrisoners, dailyWage, partyCap, effectiveSize, stackCount } from '../troops/party';
+import { localize, getLang, onLangChange } from './i18n';
 
 export interface HudCallbacks {
   onSpeed: (speed: number) => void;
@@ -47,7 +48,7 @@ export class Hud {
         <b style="color:#ffd76a;font-family:Georgia,'Times New Roman',serif;letter-spacing:0.5px;font-size:15px">⚔ KurdCastle</b>
         <span id="stat-date"></span>
         <span id="stat-gold" style="color:#ffd76a"></span>
-        <span id="stat-troops" ></span>
+        <span id="stat-troops"></span>
         <span id="stat-morale"></span>
         <span id="stat-renown"></span>
         <button id="btn-menu" style="padding:4px 10px;background:#3a2f1e;color:#e8dcc8;border:1px solid #5a4a30;border-radius:5px;font-size:13px">☰</button>
@@ -122,6 +123,10 @@ export class Hud {
     }
     this.refreshLog();
     this.world.events.on('log', () => this.refreshLog());
+    onLangChange(() => {
+      this.lastPanelHtml = '';
+      this.updatePanel();
+    });
   }
 
   private refreshLog(): void {
@@ -167,7 +172,10 @@ export class Hud {
     };
     for (const s of this.world.settlements) {
       const el = this.settlementLabels.get(s.id);
-      if (el) project(s.pos.x, s.pos.y, s.kind === 'village' ? 4 : 8, el);
+      if (el) {
+        el.textContent = getLang() === 'ku' ? s.nameKu : s.name;
+        project(s.pos.x, s.pos.y, s.kind === 'village' ? 4 : 8, el);
+      }
     }
     const player = this.world.playerParty;
     const vision = this.world.visionRange();
@@ -202,10 +210,10 @@ export class Hud {
     const ep = partyPower(enemy);
     const odds = Math.round((pp / (pp + ep || 1)) * 100);
     (this.modalEl.querySelector('#modal-title') as HTMLElement).textContent = `⚔ ${enemy.name}`;
-    (this.modalEl.querySelector('#modal-body') as HTMLElement).innerHTML =
+    (this.modalEl.querySelector('#modal-body') as HTMLElement).innerHTML = localize(
       `${partySize(enemy)} troops · ${enemy.leaderName}<br>` +
       `Your strength: ${partySize(player)} troops<br>` +
-      `<span style="color:${odds >= 50 ? '#8fc98f' : '#e08f8f'}">Estimated odds: ${odds}%</span>`;
+      `<span style="color:${odds >= 50 ? '#8fc98f' : '#e08f8f'}">Estimated odds: ${odds}%</span>`);
     this.modalEl.style.display = 'flex';
   }
 
@@ -262,7 +270,7 @@ export class Hud {
             const def = troop(s.troopId);
             html += `${def.name} ×${s.count}`;
             if (def.culture === 'bandit') {
-              html += ` <button id="pr-${s.troopId}" style="padding:1px 6px;background:#4a3a5a;color:#e8dcc8;border:1px solid #6a5a7a;border-radius:4px;font-size:11px">recruit</button>`;
+              html += ` <button id="pr-${s.troopId}" style="padding:1px 6px;background:#4a3a5a;color:#e8dcc8;border:1px solid #6a5a7a;border-radius:4px;font-size:11px">Enlist</button>`;
             }
             html += '<br>';
           }
@@ -294,7 +302,7 @@ export class Hud {
       return;
     }
     if (html !== this.lastPanelHtml) {
-      this.panelEl.innerHTML = html;
+      this.panelEl.innerHTML = localize(html);
       this.lastPanelHtml = html;
     }
     this.panelEl.style.display = 'block';
