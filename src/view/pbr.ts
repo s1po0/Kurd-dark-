@@ -174,6 +174,7 @@ varying vec3 vSW;
 `;
 const SPLAT_FRAG_HEAD = `
 varying vec3 vSW;
+uniform float uNight;
 uniform sampler2D uDiffB;
 uniform sampler2D uDiffC;
 uniform sampler2D uNorB;
@@ -223,6 +224,7 @@ normal = normalize(tbn * mapN);
 export function splatTerrainMaterial(scale: number): {
   material: THREE.MeshStandardMaterial;
   apply: (s: WorldSets) => void;
+  setNight: (n: number) => void;
 } {
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, vertexColors: true });
   const placeholder = placeholderTex();
@@ -237,6 +239,7 @@ export function splatTerrainMaterial(scale: number): {
     uNorC: { value: placeholder as THREE.Texture },
     uRoughC: { value: placeholder as THREE.Texture },
     uScale: { value: scale },
+    uNight: { value: 0 },
   };
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -251,11 +254,16 @@ export function splatTerrainMaterial(scale: number): {
         vec3 swR = splatW();
         float roughnessFactor = roughness * (splA(uRough).g * swR.x + splB(uRoughB).g * swR.y + splC(uRoughC).g * swR.z);
       `)
-      .replace('#include <normal_fragment_maps>', SPLAT_NOR);
+      .replace('#include <normal_fragment_maps>', SPLAT_NOR)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * uNight * 0.45 * vec3(0.6, 0.75, 1.0);`);
   };
   mat.customProgramCacheKey = () => 'splat-terrain';
   return {
     material: mat,
+    setNight(n: number) {
+      uniforms.uNight.value = n;
+    },
     apply(s: WorldSets) {
       uniforms.uDiff.value = s.grass.map;
       uniforms.uNor.value = s.grass.normalMap;

@@ -44,8 +44,9 @@ export class BattleHud {
   private orderBtns = new Map<Order, HTMLElement>();
   private formBtn!: HTMLElement;
   private last = 0;
+  private hintTimer = 0;
 
-  constructor(sim: BattleSim, cb: BattleHudCallbacks) {
+  constructor(sim: BattleSim, cb: BattleHudCallbacks, tutorial = false) {
     this.sim = sim;
     this.cb = cb;
     this.root = document.body;
@@ -94,6 +95,15 @@ export class BattleHud {
         </div>
       </div>`);
     this.root.appendChild(this.el);
+
+    if (tutorial) {
+      const hints = document.createElement('div');
+      hints.id = 'bh-hints';
+      hints.style.cssText = 'position:absolute;top:70px;left:50%;transform:translateX(-50%);background:#1a1410cc;border:1px solid #5a4a30;border-radius:8px;padding:10px 16px;font-size:12px;line-height:1.8;text-align:center;pointer-events:none';
+      hints.innerHTML = localize('Your first fight: rout the raiders!<br>Move: left stick / WASD<br>Attack: Hit / left click<br>Block: Block / right click');
+      this.el.appendChild(hints);
+      this.hintTimer = window.setTimeout(() => hints.remove(), 15000);
+    }
 
     this.barA = this.el.querySelector('#bh-barA')!;
     this.barB = this.el.querySelector('#bh-barB')!;
@@ -209,6 +219,7 @@ export class BattleHud {
   }
 
   dispose(): void {
+    if (this.hintTimer) clearTimeout(this.hintTimer);
     this.el.remove();
   }
 }
