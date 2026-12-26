@@ -13,7 +13,7 @@ npm run build      # production build → dist/
 npm run smoke      # headless simulation test (no browser needed)
 ```
 
-Deploy: GitHub Pages (M8). Android: TWA wrapper (M8).
+Deploy: GitHub Pages via `.github/workflows/pages.yml` (auto on push to main) → https://s1po0.github.io/Kurd-dark-/ · Android APK via `.github/workflows/android-apk.yml` (workflow_dispatch, see `android/README.md`).
 
 ## Controls
 
@@ -32,9 +32,9 @@ Deploy: GitHub Pages (M8). Android: TWA wrapper (M8).
 | M3 | Settlements & economy (production, food, prosperity, market, trade) | ✅ done | c205ae6 |
 | M4 | Troops & recruitment (XP/upgrades, wages, morale, wounded, prisoners) | ✅ done | 262a548 |
 | M5 | Lords & diplomacy (AI lords, war/truce/peace, raids, sieges, fiefs) | ✅ done | cb4501b |
-| M6 | Save/load, menus, settings (i18n ku/en next) | 🚧 in progress | 4999781 |
-| M7 | Balance & performance | ⬜ planned | — |
-| M8 | Pages deploy + Android | ⬜ planned | — |
+| M6 | Save/load, menus, settings, i18n ku/en + RTL, mobile polish | ✅ done | (this commit) |
+| M7 | Balance & performance (respawn, town recruitment, quality caps, 180-day stability) | ✅ done | (this commit) |
+| M8 | Pages deploy + PWA + Android TWA workflow | ✅ done | (this commit) |
 
 ## Design
 
