@@ -7,6 +7,7 @@ import { findPath } from './pathfinding';
 import { autoResolve, partyPower, partySize } from '../battle/autoResolve';
 import { FACTIONS, SETTLEMENT_SEEDS, BANDIT_FACTION, PLAYER_FACTION, LORD_NAMES } from '../../data/factions';
 import { troop } from '../../data/troops';
+import { initMarket, dailyEconomy, caravanTrade } from '../economy/market';
 
 export interface WorldEvents extends Record<string, unknown> {
   dayPassed: { dayIndex: number };
@@ -34,6 +35,7 @@ export class CampaignWorld {
   settlements: Settlement[] = [];
   factions: Faction[] = [];
   relations: DipState[][] = [];
+  factionGold: number[] = [];
   player!: PlayerState;
   log: LogEntry[] = [];
   pendingEncounter: { enemyId: number } | null = null;
@@ -72,12 +74,16 @@ export class CampaignWorld {
       factionId: s.factionId,
       prosperity: s.kind === 'village' ? 300 : s.kind === 'castle' ? 400 : 600,
       food: 200,
+      stocks: {},
       garrison: this.makeGarrison(s.kind, s.factionId),
       recruitPool: [],
       boundTo: s.boundTo,
       produces: s.produces,
       raidedUntilDay: -1,
     }));
+
+    initMarket(this.settlements);
+    this.factionGold = this.factions.map(() => 500);
 
     this.player = {
       name: 'Lord Sipan',
@@ -88,6 +94,7 @@ export class CampaignWorld {
       attributes: { vigor: 5, control: 5, riding: 5, charm: 5 },
       skills: { leadership: 1, scouting: 1, trade: 0, tactics: 0, medicine: 0 },
       skillXp: {},
+      inventory: {},
       partyId: 0,
       factionId: PLAYER_FACTION,
     };
@@ -175,7 +182,7 @@ export class CampaignWorld {
     ];
   }
 
-  private addParty(init: Omit<Party, 'id' | 'prevPos' | 'target' | 'path' | 'pathIndex' | 'prisoners' | 'aiState' | 'aiTimer' | 'encounterCooldown' | 'speedCache'>): Party {
+  private addParty(init: Omit<Party, 'id' | 'prevPos' | 'target' | 'path' | 'pathIndex' | 'prisoners' | 'inventory' | 'aiState' | 'aiTimer' | 'encounterCooldown' | 'speedCache'>): Party {
     const p: Party = {
       ...init,
       id: this.nextPartyId++,
@@ -184,6 +191,7 @@ export class CampaignWorld {
       path: null,
       pathIndex: 0,
       prisoners: [],
+      inventory: {},
       aiState: 'patrol',
       aiTimer: 0,
       encounterCooldown: 0,
@@ -484,6 +492,12 @@ export class CampaignWorld {
         }
       }
       if (!p.target) {
+        for (const s of this.settlements) {
+          if (Math.hypot(s.pos.x - p.pos.x, s.pos.y - p.pos.y) < 4) {
+            caravanTrade(this, p.id, s.id);
+            break;
+          }
+        }
         const route = [1, 4, 0];
         p.aiTimer = (p.aiTimer + 1) % route.length;
         this.orderMove(p.id, { ...this.settlements[route[p.aiTimer]].pos });
@@ -520,6 +534,7 @@ export class CampaignWorld {
   }
 
   private onDay(): void {
+    dailyEconomy(this);
     for (const s of this.settlements) {
       if (s.kind !== 'village') continue;
       const culture = this.factions[s.factionId].culture;
