@@ -8,6 +8,7 @@ import { autoResolve, partyPower, partySize } from '../battle/autoResolve';
 import { FACTIONS, SETTLEMENT_SEEDS, BANDIT_FACTION, PLAYER_FACTION, LORD_NAMES } from '../../data/factions';
 import { troop } from '../../data/troops';
 import { initMarket, dailyEconomy, caravanTrade } from '../economy/market';
+import { dailyTroops } from '../troops/party';
 
 export interface WorldEvents extends Record<string, unknown> {
   dayPassed: { dayIndex: number };
@@ -95,6 +96,7 @@ export class CampaignWorld {
       skills: { leadership: 1, scouting: 1, trade: 0, tactics: 0, medicine: 0 },
       skillXp: {},
       inventory: {},
+      lastVictoryDay: -100,
       partyId: 0,
       factionId: PLAYER_FACTION,
     };
@@ -182,7 +184,7 @@ export class CampaignWorld {
     ];
   }
 
-  private addParty(init: Omit<Party, 'id' | 'prevPos' | 'target' | 'path' | 'pathIndex' | 'prisoners' | 'inventory' | 'aiState' | 'aiTimer' | 'encounterCooldown' | 'speedCache'>): Party {
+  private addParty(init: Omit<Party, 'id' | 'prevPos' | 'target' | 'path' | 'pathIndex' | 'prisoners' | 'wounded' | 'inventory' | 'aiState' | 'aiTimer' | 'encounterCooldown' | 'speedCache'>): Party {
     const p: Party = {
       ...init,
       id: this.nextPartyId++,
@@ -191,6 +193,7 @@ export class CampaignWorld {
       path: null,
       pathIndex: 0,
       prisoners: [],
+      wounded: [],
       inventory: {},
       aiState: 'patrol',
       aiTimer: 0,
@@ -413,6 +416,7 @@ export class CampaignWorld {
         else player.prisoners.push(pr);
       }
       player.morale = Math.min(100, player.morale + 4);
+      this.player.lastVictoryDay = this.clock.dayIndex;
       this.addLog(`Victory over ${enemy.name}! Loot ${result.lootGold} gold, +${result.renownDelta} renown. You lost ${result.winnerLosses} troops.`);
       if (partySize(enemy) === 0) this.destroyParty(enemy.id);
       else {
@@ -535,6 +539,7 @@ export class CampaignWorld {
 
   private onDay(): void {
     dailyEconomy(this);
+    dailyTroops(this);
     for (const s of this.settlements) {
       if (s.kind !== 'village') continue;
       const culture = this.factions[s.factionId].culture;
