@@ -4,7 +4,7 @@
     "target": {
       "namespace": "android_app",
       "package_name": "com.sipan.kurdcastle",
-      "sha256_cert_fingerprints": ["REPLACE_WITH_CI_FINGERPRINT"]
+      "sha256_cert_fingerprints": ["A2:5F:50:C3:A4:3B:0F:92:A4:FF:F9:49:96:18:1A:0D:D4:81:F8:AA:20:28:CB:02:EC:7A:9F:15:B4:D3:AE:5D"]
     }
   }
 ]
