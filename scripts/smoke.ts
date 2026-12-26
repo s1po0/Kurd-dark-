@@ -8,6 +8,7 @@ import { applyBattleResult } from '../src/battle/aftermath';
 import { priceOf, trade, cargoCap, cargoUsed, dailyEconomy } from '../src/economy/market';
 import { dailyTroops, recruit, upgradeStack, sellPrisoners, recruitPrisoners, partyCap, dailyWage, grantBattleXp } from '../src/troops/party';
 import { dailyDiplomacy, grantFief, playerOfferPeace, siegeAssault } from '../src/diplomacy/diplomacy';
+import { serializeWorld, restoreWorld, saveToSlot, loadFromSlot, exportSaveJson, importSaveJson } from '../src/core/save';
 import { GOODS } from '../data/goods';
 import type { Party } from '../src/core/types';
 
@@ -21,7 +22,7 @@ function check(name: string, cond: boolean): void {
   }
 }
 
-console.log('smoke: KurdCastle M5');
+console.log('smoke: KurdCastle M6');
 
 const rng = new Rng(42);
 const a = [rng.next(), rng.next(), rng.next()];
@@ -315,6 +316,19 @@ check('player war makes lords hostile', whs.hostile(whs.playerParty, lord0));
 whs.playerWars[3] = true;
 whs.playerWarDays[3] = 40;
 check('peace offer accepted after long war', playerOfferPeace(whs, 3) && !whs.playerWars[3]);
+
+const wsv = new CampaignWorld(1071);
+wsv.advanceGameMinutes(60 * 24 * 5);
+const save = serializeWorld(wsv);
+const wrs = restoreWorld(save);
+wsv.advanceGameMinutes(60 * 24 * 3);
+wrs.advanceGameMinutes(60 * 24 * 3);
+check('save/restore roundtrip identical sim', JSON.stringify(serializeWorld(wsv)) === JSON.stringify(serializeWorld(wrs)));
+const json = exportSaveJson(wsv);
+const imported = importSaveJson(json);
+check('export/import save json', imported !== null && imported.seed === wsv.seed);
+check('import rejects bad json', importSaveJson('{bad') === null && importSaveJson('{"schemaVersion":99}') === null);
+check('slot storage safe without localStorage', saveToSlot(0, wsv) === false && loadFromSlot(0) === null);
 
 if (failures > 0) {
   console.error(`smoke: ${failures} failure(s)`);
