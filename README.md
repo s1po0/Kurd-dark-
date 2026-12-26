@@ -17,7 +17,7 @@ Deploy: GitHub Pages (M8). Android: TWA wrapper (M8).
 
 ## Controls
 
-**Campaign:** tap map = move · tap party/settlement = info · drag = pan · wheel/pinch = zoom · Space = pause · 1/2/4 = speed
+**Campaign:** tap map = move · tap party/settlement = info · drag = pan · wheel/pinch = zoom · Space = pause · 1/2/4 = speed · settlement panel → ⚖ Trade
 **Battle:** WASD/arrows or touch stick = move lord · LMB/Hit = attack · RMB/Block = block · 1/2/3 = group · Q charge · E hold · R advance · F follow · T retreat · G formation · Space pause
 
 ## Milestone Status
@@ -28,8 +28,8 @@ Deploy: GitHub Pages (M8). Android: TWA wrapper (M8).
 | M0 | Architecture & scaffold | ✅ done | 196dd23 |
 | M1 | Campaign map (3D terrain, parties, clock, camera) | ✅ done | 4d3707d |
 | M1v | Visual quality pass (humanoid soldiers, detailed buildings, shader water/sky) | ✅ done | 722e1a4 |
-| M2 | Battle core (units, orders, morale, rout) | ✅ done | (this commit) |
-| M3 | Settlements & economy | ⬜ planned | — |
+| M2 | Battle core (units, orders, morale, rout) | ✅ done | 8798f17 |
+| M3 | Settlements & economy (production, food, prosperity, market, trade) | ✅ done | (this commit) |
 | M4 | Troops & recruitment | ⬜ planned | — |
 | M5 | Lords & diplomacy | ⬜ planned | — |
 | M6 | Save/load, UI, i18n (ku/en) | ⬜ planned | — |

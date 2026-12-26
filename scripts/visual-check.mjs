@@ -74,6 +74,17 @@ try {
   const backHud = await page.textContent('#topbar').catch(() => 'no campaign hud');
   console.log('back to campaign:', backHud.replace(/\s+/g, ' ').trim());
 
+  await page.evaluate(() => window.__kurd.openTrade(1));
+  await sleep(800);
+  await page.screenshot({ path: 'shot-trade.png' });
+  const goldBefore = await page.textContent('#tr-gold');
+  await page.click('#tr-buy-grain-1');
+  await sleep(300);
+  const goldAfter = await page.textContent('#tr-gold');
+  console.log('trade gold:', goldBefore, '->', goldAfter);
+  await page.click('#tr-close');
+  await sleep(300);
+
   const canvasInfo = await page.evaluate(() => {
     const c = document.querySelector('canvas');
     if (!c) return null;
