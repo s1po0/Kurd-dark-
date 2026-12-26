@@ -61,6 +61,8 @@ export interface Party {
   aiTimer: number;
   encounterCooldown: number;
   speedCache: number;
+  personality: { aggression: number; honor: number; greed: number } | null;
+  objective: { kind: 'raid' | 'siege'; sid: number; startDay: number; hours: number } | null;
 }
 
 export type SettlementKind = 'village' | 'castle' | 'town';
@@ -107,6 +109,8 @@ export interface PlayerState {
   skillXp: Record<string, number>;
   inventory: Record<string, number>;
   lastVictoryDay: number;
+  vassalOf: number | null;
+  mercenaryOf: number | null;
   partyId: number;
   factionId: number;
 }

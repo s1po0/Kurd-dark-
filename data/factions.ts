@@ -43,6 +43,7 @@ export const ROAD_LINKS: [number, number][] = [
 export const LORD_NAMES = [
   'Badr ibn Hasanwayh', 'Fadl ibn Muhammad', 'Abu al-Askar', 'Nasr ibn Ahmad',
   'Shirkuh', 'Asad al-Din', 'Ibrahim ibn Ali', 'Tahir ibn Abdallah',
+  'Muzaffar al-Din', 'Qutb al-Din', 'Sokman ibn Artuq', 'Ilghazi ibn Artuq',
 ];
 
 export const VILLAGE_NAMES_KU: Record<string, string> = {};

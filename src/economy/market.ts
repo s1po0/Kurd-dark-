@@ -102,6 +102,8 @@ export function dailyEconomy(world: CampaignWorld): void {
     const rate = s.kind === 'town' ? 0.12 : s.kind === 'castle' ? 0.08 : 0.05;
     if (s.factionId >= 0 && s.factionId < world.factionGold.length) {
       world.factionGold[s.factionId] += s.prosperity * rate;
+    } else if (s.factionId === -1) {
+      world.player.gold += s.prosperity * rate;
     }
 
     for (const g of GOODS) {
