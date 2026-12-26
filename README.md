@@ -15,7 +15,7 @@ npm run smoke      # headless simulation test (no browser needed)
 
 Deploy: GitHub Pages via `.github/workflows/pages.yml` (auto on push to main) → https://s1po0.github.io/Kurd-dark-/ · Android APK via `.github/workflows/android-apk.yml` (workflow_dispatch, see `android/README.md`).
 
-> **Deploy status:** repo is **public** ✓ and the CI build is green. One one-time switch remains that only the repo owner can flip — GitHub forbids the Actions token from creating a Pages site ([actions/configure-pages#40](https://github.com/actions/configure-pages/issues/40)): **Settings → Pages → Build and deployment → Source → GitHub Actions**. Then re-run the workflow (Actions → Deploy GitHub Pages → Run workflow) and https://s1po0.github.io/Kurd-dark-/ goes live. No code change is needed.
+> **Deploy status: LIVE ✅** — https://s1po0.github.io/Kurd-dark-/ verified over HTTPS (200) and with headless Chromium via `scripts/live-check.mjs`: menu → New Game → campaign HUD, WebGL canvas, zero page errors. Pages run #28 (build + deploy) went green after the owner flipped **Settings → Pages → Source = GitHub Actions**. Android: APK run #18 green; signed APK + AAB in artifact `kurdcastle-apk`; `/.well-known/assetlinks.json` serves the real signing SHA256 (verified 200), so the TWA opens full-screen without a URL bar.
 
 ## Milestone Status
 
