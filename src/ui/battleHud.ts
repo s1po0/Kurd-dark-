@@ -1,6 +1,7 @@
 import type { BattleSim } from '../battle/battleSim';
 import type { Group, Order } from '../battle/formations';
 import type { AftermathSummary } from '../battle/aftermath';
+import { localize, localizeFormation } from './i18n';
 
 export interface BattleHudCallbacks {
   onOrder: (group: Group, order: Order) => void;
@@ -51,7 +52,7 @@ export class BattleHud {
     this.el = document.createElement('div');
     this.el.id = 'battlehud';
     this.el.style.cssText = 'position:fixed;inset:0;pointer-events:none;font-family:system-ui,sans-serif;color:#e8dcc8;z-index:20';
-    this.el.innerHTML = `
+    this.el.innerHTML = localize(`
       <div style="position:absolute;top:0;left:0;right:0;display:flex;gap:10px;align-items:center;padding:8px 12px;background:linear-gradient(#1a1410f2,#1a141000);pointer-events:auto;flex-wrap:wrap">
         <div style="flex:1;min-width:140px">
           <div style="font-size:11px" id="bh-nameA"></div>
@@ -76,7 +77,7 @@ export class BattleHud {
       <div style="position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:auto">
         <div style="display:flex;gap:5px" id="bh-groups"></div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:center" id="bh-orders"></div>
-        <button id="bh-form" style="padding:4px 12px;background:#3a2f1e;color:#e8dcc8;border:1px solid #5a4a30;border-radius:5px;font-size:12px">Formation: line</button>
+        <button id="bh-form" style="padding:4px 12px;background:#3a2f1e;color:#e8dcc8;border:1px solid #5a4a30;border-radius:5px;font-size:12px">Formation: —</button>
       </div>
       <div id="bh-stick" style="position:absolute;left:18px;bottom:70px;width:110px;height:110px;border-radius:50%;background:#1a141088;border:2px solid #5a4a30;pointer-events:auto;touch-action:none">
         <div id="bh-knob" style="position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:#8a6a2fcc"></div>
@@ -91,7 +92,7 @@ export class BattleHud {
           <div id="bh-endbody" style="font-size:13px;margin-bottom:16px"></div>
           <button id="bh-continue" style="padding:9px 26px;background:#8a6a2f;color:#fff;border:none;border-radius:6px;font-size:14px">Continue →</button>
         </div>
-      </div>`;
+      </div>`);
     this.root.appendChild(this.el);
 
     this.barA = this.el.querySelector('#bh-barA')!;
@@ -106,7 +107,7 @@ export class BattleHud {
     const groupsEl = this.el.querySelector('#bh-groups')!;
     for (const g of GROUPS) {
       const b = document.createElement('button');
-      b.textContent = g.label;
+      b.textContent = localize(g.label);
       b.style.cssText = 'padding:5px 12px;background:#3a2f1e;color:#e8dcc8;border:1px solid #5a4a30;border-radius:6px;font-size:12px';
       b.addEventListener('click', () => {
         this.selectedGroup = g.id;
@@ -118,7 +119,7 @@ export class BattleHud {
     const ordersEl = this.el.querySelector('#bh-orders')!;
     for (const o of ORDERS) {
       const b = document.createElement('button');
-      b.textContent = o.label;
+      b.textContent = localize(o.label);
       b.style.cssText = 'padding:5px 12px;background:#3a2f1e;color:#e8dcc8;border:1px solid #5a4a30;border-radius:6px;font-size:12px';
       b.addEventListener('click', () => this.cb.onOrder(this.selectedGroup, o.id));
       ordersEl.appendChild(b);
@@ -181,7 +182,7 @@ export class BattleHud {
     for (const [id, b] of this.orderBtns) {
       b.style.background = id === o.order ? '#8a6a2f' : '#3a2f1e';
     }
-    this.formBtn.textContent = `Formation: ${o.formation}`;
+    this.formBtn.textContent = `${localize('Formation')}: ${localizeFormation(o.formation)}`;
   }
 
   update(now: number): void {
@@ -191,19 +192,19 @@ export class BattleHud {
     const b = this.sim.sideStats(1);
     this.barA.style.width = `${(a.morale / 100) * 100}%`;
     this.barB.style.width = `${(b.morale / 100) * 100}%`;
-    this.cntA.textContent = `${a.alive} fight · ${a.routed} rout · ${a.dead} down`;
-    this.cntB.textContent = `${b.alive} fight · ${b.routed} rout · ${b.dead} down`;
+    this.cntA.textContent = localize(`${a.alive} fight · ${a.routed} rout · ${a.dead} down`);
+    this.cntB.textContent = localize(`${b.alive} fight · ${b.routed} rout · ${b.dead} down`);
     this.timeEl.textContent = `⚔ ${Math.floor(this.sim.time / 60)}:${String(Math.floor(this.sim.time % 60)).padStart(2, '0')}`;
     this.refreshButtons();
   }
 
   showEnd(s: AftermathSummary): void {
-    (this.endEl.querySelector('#bh-endtitle') as HTMLElement).textContent = s.playerWon ? '🏆 Victory!' : '💀 Defeat';
-    (this.endEl.querySelector('#bh-endbody') as HTMLElement).innerHTML =
+    (this.endEl.querySelector('#bh-endtitle') as HTMLElement).textContent = localize(s.playerWon ? '🏆 Victory!' : '💀 Defeat');
+    (this.endEl.querySelector('#bh-endbody') as HTMLElement).innerHTML = localize(
       `Your losses: <b>${s.playerLosses}</b> · Enemy losses: <b>${s.enemyLosses}</b><br>` +
       (s.playerWon
         ? `Loot: <span style="color:#ffd76a">${s.loot} gold</span> · Renown +${s.renown}<br>Prisoners: ${s.prisoners}`
-        : `Renown −5 · The enemy holds the field.`);
+        : `Renown −5 · The enemy holds the field.`));
     this.endEl.style.display = 'flex';
   }
 
