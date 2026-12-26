@@ -14,8 +14,10 @@ downloads them at build time from the pinned URLs in `scripts/assets-manifest.js
   (base mesh, macro/detail targets, rig, weights, skin, eyes, brows, lashes, teeth, tongue, hair),
   via the CC0 `output/` GLBs of github.com/kblood/CharacterCreator (master).
   Only the CC0 **data** is used; no GPL code from that repository is copied into this game.
-- `char/armor.glb`: "Full Suit of Knight Armour" by Stuffin3D (stuffin3d.com), CC0-1.0.
-  AI-assisted (image-to-3D), cleaned/textured in Blender; disclosed by the author.
+- Plate armor (cuirass, fauld, pauldrons, gorget) and cloth kit (tunic, belt, sleeves, hose, boots):
+  original procedural geometry parented to the rig bones (`src/view/characters.ts`).
+  The Stuffin3D "knight-breastplate" CC0 GLB was evaluated and **rejected**: the mesh renders as
+  fragmented shards (broken surface), failing the realistic-medieval bar.
 
 ## Trees
 - Baked at build time by our own recursive branch/leaf-card generator (`scripts/tree-bake.html`,
