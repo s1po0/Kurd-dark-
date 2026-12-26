@@ -1,6 +1,6 @@
 # KurdCastle: Banners of Zagros — Game Design Document
 
-**Version:** 0.2 (M4) · **Stack:** TypeScript + Three.js (WebGL) · **Platform:** Browser (mobile-first, S23 Ultra target) → GitHub Pages → Android (TWA)
+**Version:** 0.3 (M8 complete) · **Stack:** TypeScript + Three.js (WebGL) · **Platform:** Browser (mobile-first, S23 Ultra target) → GitHub Pages → Android (TWA)
 **Repo:** `s1po0/Kurd-dark-` · **Agent:** Kurd Game Forge
 
 > A Mount & Blade: Bannerlord-style medieval strategy/action game set in the Zagros mountains and Mesopotamian plains, inspired by the real Kurdish dynasties of the 10th–12th centuries: **Shaddadids, Marwanids, Hasanwayhids, Annazids**, and the **Ayyubid** expansion. You start as a minor lord with a small warband and rise to rule a kingdom through battle, trade, and diplomacy.
@@ -264,6 +264,13 @@ scripts/     smoke.ts (headless: boot sim, N game-days, auto-battle, save/load r
 | M6 | Save/load, menus, settings, i18n ku/en, mobile polish | save roundtrip identical sim state; touch playable on S23 |
 | M7 | Balance & perf pass | 60 fps on target device; 1-hour session stable |
 | M8 | GitHub Pages deploy + TWA Android wrapper | live URL playable; APK installable |
+
+### M7 balance & performance decisions (implemented)
+- Skirmishes (≤30 units/side) resolve in ~1–2 min real time at 1×; larger battles scale up. Battle speed 2× available.
+- Bandit packs respawn weekly (max 4 packs), size scales with player renown (8–12 + renown/50, cap 30) so the world never empties.
+- Towns/castles refresh tier-2 recruit pools (1–2/day, max 8); villages tier-1 (2–4/day, max 12).
+- Graphics quality presets cap rendered units: low 60/side & 12/party, medium 120 & 18, high 240 & 24; shadow map 2048 (high) / 1024 (medium) / off (low); pixelRatio 1 / 1.5 / ≤2.
+- 180-day headless session verified stable: parties bounded, prosperity clamped, gold finite.
 
 ---
 
