@@ -3,20 +3,23 @@ import type { CampaignWorld } from '../campaign/world';
 import { worldToScene } from './terrainMesh';
 import { FACTIONS } from '../../data/factions';
 import { troop } from '../../data/troops';
-import { buildSoldierBody, buildSoldierKit, buildArcherBody, buildHorse } from './soldiers';
+import { buildSpear, buildBow, buildHorse } from './soldiers';
 import { Flag } from './flags';
 import { partyShowCap } from '../core/settings';
+import { loadCharacterBase, loadArmyAssets, HeroFigure, DEFAULT_APPEARANCE, HAIR_COLORS, SKIN_TONES, type CharacterBase, type ArmyAssets } from './characters';
 
-const MAX_INF = 420;
-const MAX_ARCH = 260;
-const MAX_KIT = 680;
+const MAX_SOLDIER = 680;
 const MAX_HORSE = 260;
 
 export class PartyView {
   readonly group = new THREE.Group();
-  private bodyInf: THREE.InstancedMesh;
-  private bodyArch: THREE.InstancedMesh;
-  private kit: THREE.InstancedMesh;
+  private army: THREE.InstancedMesh | null = null;
+  private armyAssets: ArmyAssets | null = null;
+  private aState: THREE.InstancedBufferAttribute | null = null;
+  private aPhase: THREE.InstancedBufferAttribute | null = null;
+  private aTint: THREE.InstancedBufferAttribute | null = null;
+  private spear: THREE.InstancedMesh;
+  private bow: THREE.InstancedMesh;
   private horse: THREE.InstancedMesh;
   private ring: THREE.Mesh;
   private flags = new Map<number, { flag: Flag; pole: THREE.Mesh }>();
@@ -27,14 +30,25 @@ export class PartyView {
   private pv = new THREE.Vector3();
   private sc = new THREE.Vector3();
   private color = new THREE.Color();
+  private charBase: CharacterBase | null = null;
+  private heroes = new Map<number, HeroFigure>();
+  private lastT = 0;
 
   constructor() {
+    loadCharacterBase()
+      .then((b) => {
+        this.charBase = b;
+        return loadArmyAssets(b);
+      })
+      .then((a) => this.initArmy(a))
+      .catch(() => {
+        this.charBase = null;
+      });
     const std = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
-    this.bodyInf = new THREE.InstancedMesh(buildSoldierBody(), std(), MAX_INF);
-    this.bodyArch = new THREE.InstancedMesh(buildArcherBody(), std(), MAX_ARCH);
-    this.kit = new THREE.InstancedMesh(buildSoldierKit(), new THREE.MeshStandardMaterial({ roughness: 0.8 }), MAX_KIT);
+    this.spear = new THREE.InstancedMesh(buildSpear(), std(), MAX_SOLDIER);
+    this.bow = new THREE.InstancedMesh(buildBow(), std(), MAX_SOLDIER);
     this.horse = new THREE.InstancedMesh(buildHorse(), std(), MAX_HORSE);
-    for (const im of [this.bodyInf, this.bodyArch, this.kit, this.horse]) {
+    for (const im of [this.spear, this.bow, this.horse]) {
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.castShadow = true;
       im.count = 0;
@@ -48,10 +62,42 @@ export class PartyView {
     this.group.add(this.ring);
   }
 
+  private initArmy(a: ArmyAssets): void {
+    const geo = a.geometry.clone();
+    this.aState = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SOLDIER), 1);
+    this.aPhase = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SOLDIER), 1);
+    this.aTint = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SOLDIER * 3), 3);
+    this.aState.setUsage(THREE.DynamicDrawUsage);
+    this.aTint.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aState', this.aState);
+    geo.setAttribute('aPhase', this.aPhase);
+    geo.setAttribute('aTint', this.aTint);
+    this.army = new THREE.InstancedMesh(geo, a.materials, MAX_SOLDIER);
+    this.army.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.army.frustumCulled = false;
+    this.army.count = 0;
+    this.group.add(this.army);
+    this.armyAssets = a;
+  }
+
+  dispose(): void {
+    for (const h of this.heroes.values()) h.dispose();
+    this.heroes.clear();
+    if (this.armyAssets) this.armyAssets.uniforms.uVat.value.dispose();
+    if (this.army) this.army.geometry.dispose();
+    this.spear.geometry.dispose();
+    this.bow.geometry.dispose();
+    this.horse.geometry.dispose();
+    this.group.removeFromParent();
+  }
+
   update(world: CampaignWorld, alpha: number, selectedId: number | null, playerVision: number, t: number): void {
-    let iInf = 0;
-    let iArch = 0;
-    let iKit = 0;
+    const dt = Math.min(0.1, Math.max(0, t - this.lastT));
+    this.lastT = t;
+    if (this.armyAssets) this.armyAssets.uniforms.uTime.value = t;
+    let iArmy = 0;
+    let iSpear = 0;
+    let iBow = 0;
     let iHorse = 0;
     const player = world.playerParty;
 
@@ -87,6 +133,8 @@ export class PartyView {
       entry.pole.visible = visible;
       if (visible) entry.flag.update(t);
 
+      const existingHero = this.heroes.get(p.id);
+      if (existingHero) existingHero.group.visible = visible;
       if (!visible) continue;
 
       const factionColor = p.kind === 'player' ? 0x9a3b3b : FACTIONS[p.factionId]?.color ?? 0x888888;
@@ -100,6 +148,28 @@ export class PartyView {
       const cols = Math.ceil(Math.sqrt(shown));
       const per = Math.max(1, Math.floor(partyShowCap() / Math.max(1, p.troops.length)));
 
+      if (this.charBase && (p.kind === 'player' || p.kind === 'lord') && (this.heroes.has(p.id) || this.heroes.size < 4)) {
+        if (!this.heroes.has(p.id)) {
+          const a = {
+            ...DEFAULT_APPEARANCE,
+            muscle: 0.4 + ((p.id * 37) % 40) / 100,
+            hairColor: (p.id * 13) % HAIR_COLORS.length,
+            skin: (p.id * 7) % SKIN_TONES.length,
+          };
+          const h = new HeroFigure(this.charBase, a, true, p.id);
+          this.group.add(h.group);
+          this.heroes.set(p.id, h);
+        }
+      }
+      const hero = this.heroes.get(p.id);
+      if (hero) {
+        const hx = sc.x - ((cols - 1) / 2) * 1.0;
+        const hz = sc.z - ((cols - 1) / 2) * 1.0;
+        hero.group.position.set(hx, groundY, hz);
+        hero.group.rotation.y = yaw;
+        hero.update(t, dt, Math.hypot(dx, dy) > 0.001 ? 1 : 0);
+      }
+
       let acc = 0;
       let stackIdx = 0;
       for (let k = 0; k < shown; k++) {
@@ -108,6 +178,7 @@ export class PartyView {
           stackIdx++;
         }
         const cat = troop(p.troops[stackIdx].troopId).category;
+        if (hero && k === 0) continue;
         const row = Math.floor(k / cols);
         const col = k % cols;
         const ox = (col - (cols - 1) / 2) * 1.0;
@@ -128,15 +199,17 @@ export class PartyView {
         this.pv.set(px, riderY, pz);
         this.sc.set(riderScale, riderScale, riderScale);
         this.m.compose(this.pv, this.q, this.sc);
-        if (archer) {
-          if (iArch < MAX_ARCH) this.bodyArch.setMatrixAt(iArch++, this.m);
-        } else if (iInf < MAX_INF) {
-          this.bodyInf.setMatrixAt(iInf++, this.m);
+        if (this.army && this.aState && this.aPhase && this.aTint && iArmy < MAX_SOLDIER) {
+          this.army.setMatrixAt(iArmy, this.m);
+          this.aState.setX(iArmy, Math.hypot(dx, dy) > 0.001 ? 0 : 2);
+          this.aPhase.setX(iArmy, (k * 0.37 + p.id * 0.13) % 1);
+          this.aTint.setXYZ(iArmy, this.color.r, this.color.g, this.color.b);
+          iArmy++;
         }
-        if (iKit < MAX_KIT) {
-          this.kit.setMatrixAt(iKit, this.m);
-          this.kit.setColorAt(iKit, this.color);
-          iKit++;
+        if (archer) {
+          if (iBow < MAX_SOLDIER) this.bow.setMatrixAt(iBow++, this.m);
+        } else if (iSpear < MAX_SOLDIER) {
+          this.spear.setMatrixAt(iSpear++, this.m);
         }
       }
 
@@ -151,17 +224,25 @@ export class PartyView {
         this.group.remove(entry.flag.mesh, entry.pole);
         this.flags.delete(id);
         this.facing.delete(id);
+        const h = this.heroes.get(id);
+        if (h) {
+          h.dispose();
+          this.heroes.delete(id);
+        }
       }
     }
 
     if (selectedId === null || !world.partyById(selectedId)) this.ring.visible = false;
-    this.bodyInf.count = iInf;
-    this.bodyArch.count = iArch;
-    this.kit.count = iKit;
+    if (this.army) this.army.count = iArmy;
+    this.spear.count = iSpear;
+    this.bow.count = iBow;
     this.horse.count = iHorse;
-    for (const im of [this.bodyInf, this.bodyArch, this.kit, this.horse]) {
+    for (const im of [this.spear, this.bow, this.horse]) {
       im.instanceMatrix.needsUpdate = true;
     }
-    if (this.kit.instanceColor) this.kit.instanceColor.needsUpdate = true;
+    if (this.army) this.army.instanceMatrix.needsUpdate = true;
+    if (this.aState) this.aState.needsUpdate = true;
+    if (this.aPhase) this.aPhase.needsUpdate = true;
+    if (this.aTint) this.aTint.needsUpdate = true;
   }
 }

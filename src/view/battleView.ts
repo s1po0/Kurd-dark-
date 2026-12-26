@@ -2,20 +2,26 @@ import * as THREE from 'three';
 import { BattleSim, FIELD_SIZE, battleHeight } from '../battle/battleSim';
 import { Biome } from '../core/types';
 import { Rng } from '../core/rng';
-import { buildSoldierBody, buildSoldierKit, buildArcherBody, buildHorse } from './soldiers';
+import { buildSpear, buildBow, buildHorse } from './soldiers';
 import { mergeParts, cyl, cone, ico } from './geometry';
 import { Flag } from './flags';
 import { unitCapPerSide } from '../core/settings';
+import { loadCharacterBase, loadArmyAssets, HeroFigure, DEFAULT_APPEARANCE, type CharacterBase, type ArmyAssets } from './characters';
 
 const RES = 97;
 
 export class BattleView {
   readonly group = new THREE.Group();
   readonly terrainMesh: THREE.Mesh;
-  private bodyInf: THREE.InstancedMesh;
-  private bodyArch: THREE.InstancedMesh;
-  private kit: THREE.InstancedMesh;
+  private army: THREE.InstancedMesh | null = null;
+  private armyAssets: ArmyAssets | null = null;
+  private aState: THREE.InstancedBufferAttribute | null = null;
+  private aPhase: THREE.InstancedBufferAttribute | null = null;
+  private aTint: THREE.InstancedBufferAttribute | null = null;
+  private spear: THREE.InstancedMesh;
+  private bow: THREE.InstancedMesh;
   private horse: THREE.InstancedMesh;
+  private prevPos = new Map<number, { x: number; z: number }>();
   private ring: THREE.Mesh;
   private flags: Flag[] = [];
   private m = new THREE.Matrix4();
@@ -25,9 +31,24 @@ export class BattleView {
   private sc = new THREE.Vector3();
   private color = new THREE.Color();
   private sim: BattleSim;
+  private charBase: CharacterBase | null = null;
+  private hero: HeroFigure | null = null;
+  private lastT = 0;
+  private atkPhase = 0;
+  private lastPX = 0;
+  private lastPZ = 0;
 
   constructor(sim: BattleSim) {
     this.sim = sim;
+    loadCharacterBase()
+      .then((b) => {
+        this.charBase = b;
+        return loadArmyAssets(b);
+      })
+      .then((a) => this.initArmy(a))
+      .catch(() => {
+        this.charBase = null;
+      });
     const rng = new Rng(sim.seed ^ 0x5151);
     const step = FIELD_SIZE / (RES - 1);
     const positions = new Float32Array(RES * RES * 3);
@@ -133,11 +154,10 @@ export class BattleView {
 
     const n = sim.units.length;
     const std = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
-    this.bodyInf = new THREE.InstancedMesh(buildSoldierBody(), std(), n);
-    this.bodyArch = new THREE.InstancedMesh(buildArcherBody(), std(), n);
-    this.kit = new THREE.InstancedMesh(buildSoldierKit(), new THREE.MeshStandardMaterial({ roughness: 0.8 }), n);
+    this.spear = new THREE.InstancedMesh(buildSpear(), std(), n);
+    this.bow = new THREE.InstancedMesh(buildBow(), std(), n);
     this.horse = new THREE.InstancedMesh(buildHorse(), std(), n);
-    for (const im of [this.bodyInf, this.bodyArch, this.kit, this.horse]) {
+    for (const im of [this.spear, this.bow, this.horse]) {
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.castShadow = true;
       im.count = 0;
@@ -164,11 +184,42 @@ export class BattleView {
     }
   }
 
+  private initArmy(a: ArmyAssets): void {
+    const n = this.sim.units.length;
+    const geo = a.geometry.clone();
+    this.aState = new THREE.InstancedBufferAttribute(new Float32Array(n), 1);
+    this.aPhase = new THREE.InstancedBufferAttribute(new Float32Array(n), 1);
+    this.aTint = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+    this.aState.setUsage(THREE.DynamicDrawUsage);
+    this.aTint.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aState', this.aState);
+    geo.setAttribute('aPhase', this.aPhase);
+    geo.setAttribute('aTint', this.aTint);
+    this.army = new THREE.InstancedMesh(geo, a.materials, n);
+    this.army.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.army.frustumCulled = false;
+    this.army.count = 0;
+    this.group.add(this.army);
+    this.armyAssets = a;
+    for (let i = 0; i < n; i++) this.aPhase.setX(i, (i * 0.618) % 1);
+    this.aPhase.needsUpdate = true;
+  }
+
   update(t: number): void {
     const sim = this.sim;
-    let iInf = 0;
-    let iArch = 0;
-    let iKit = 0;
+    const dt = Math.min(0.1, Math.max(0, t - this.lastT));
+    this.lastT = t;
+    if (this.armyAssets) this.armyAssets.uniforms.uTime.value = t;
+    if (this.charBase && !this.hero) {
+      this.hero = new HeroFigure(this.charBase, DEFAULT_APPEARANCE, true, 3);
+      this.group.add(this.hero.group);
+      const pu0 = sim.units[sim.playerUnitId];
+      this.lastPX = pu0.x;
+      this.lastPZ = pu0.z;
+    }
+    let iArmy = 0;
+    let iSpear = 0;
+    let iBow = 0;
     let iHorse = 0;
     const sideShown = [0, 0];
     const cap = unitCapPerSide();
@@ -195,20 +246,40 @@ export class BattleView {
       }
       const ry = mounted && !dead ? y + 0.92 : baseY;
       const rs = mounted && !dead ? 0.92 : 1;
-      this.pv.set(u.x, ry, u.z);
-      this.sc.set(rs, rs, rs);
-      this.m.compose(this.pv, this.q, this.sc);
-      if (archer) {
-        if (iArch < this.bodyArch.instanceMatrix.count) this.bodyArch.setMatrixAt(iArch++, this.m);
-      } else if (iInf < this.bodyInf.instanceMatrix.count) {
-        this.bodyInf.setMatrixAt(iInf++, this.m);
+      const heroPlayer = u.isPlayer && this.hero !== null && !dead;
+      if (heroPlayer && this.hero) {
+        const moved = Math.hypot(u.x - this.lastPX, u.z - this.lastPZ) > 0.002 ? 1 : 0;
+        this.lastPX = u.x;
+        this.lastPZ = u.z;
+        const inp = sim.playerInput;
+        this.atkPhase = inp.attack ? (this.atkPhase + dt * 2.4) % 1 : 0;
+        this.hero.group.position.set(u.x, ry, u.z);
+        this.hero.group.rotation.y = u.facing;
+        this.hero.group.visible = true;
+        this.hero.update(t, dt, moved, this.atkPhase, inp.block ? 1 : 0);
       }
-      if (iKit < this.kit.instanceMatrix.count) {
-        this.kit.setMatrixAt(iKit, this.m);
-        this.color.setHex(sim.forces[u.side].color);
-        if (dead) this.color.multiplyScalar(0.55);
-        this.kit.setColorAt(iKit, this.color);
-        iKit++;
+      if (!heroPlayer) {
+        this.pv.set(u.x, ry, u.z);
+        this.sc.set(rs, rs, rs);
+        this.m.compose(this.pv, this.q, this.sc);
+        if (this.army && this.aState && this.aTint && iArmy < this.army.instanceMatrix.count) {
+          const prev = this.prevPos.get(u.id);
+          const moved = prev ? Math.hypot(u.x - prev.x, u.z - prev.z) > 0.002 : false;
+          this.prevPos.set(u.id, { x: u.x, z: u.z });
+          const tgt = u.target >= 0 ? sim.units[u.target] : null;
+          const engaged = !dead && tgt && tgt.state !== 'dead' && Math.hypot(tgt.x - u.x, tgt.z - u.z) < 2.4;
+          this.army.setMatrixAt(iArmy, this.m);
+          this.aState.setX(iArmy, dead ? 2 : engaged ? 1 : moved ? 0 : 2);
+          this.color.setHex(sim.forces[u.side].color);
+          if (dead) this.color.multiplyScalar(0.55);
+          this.aTint.setXYZ(iArmy, this.color.r, this.color.g, this.color.b);
+          iArmy++;
+        }
+        if (archer) {
+          if (iBow < this.bow.instanceMatrix.count) this.bow.setMatrixAt(iBow++, this.m);
+        } else if (iSpear < this.spear.instanceMatrix.count) {
+          this.spear.setMatrixAt(iSpear++, this.m);
+        }
       }
 
       if (u.isPlayer && !dead) {
@@ -216,18 +287,23 @@ export class BattleView {
         this.ring.position.set(u.x, y + 0.1, u.z);
       }
     }
+    if (this.hero && sim.units[sim.playerUnitId].state === 'dead') this.hero.group.visible = false;
     if (sim.playerUnitId >= 0 && sim.units[sim.playerUnitId].state === 'dead') this.ring.visible = false;
 
-    this.bodyInf.count = iInf;
-    this.bodyArch.count = iArch;
-    this.kit.count = iKit;
+    if (this.army) this.army.count = iArmy;
+    this.spear.count = iSpear;
+    this.bow.count = iBow;
     this.horse.count = iHorse;
-    for (const im of [this.bodyInf, this.bodyArch, this.kit, this.horse]) im.instanceMatrix.needsUpdate = true;
-    if (this.kit.instanceColor) this.kit.instanceColor.needsUpdate = true;
+    for (const im of [this.spear, this.bow, this.horse]) im.instanceMatrix.needsUpdate = true;
+    if (this.army) this.army.instanceMatrix.needsUpdate = true;
+    if (this.aState) this.aState.needsUpdate = true;
+    if (this.aTint) this.aTint.needsUpdate = true;
     for (const f of this.flags) f.update(t);
   }
 
   dispose(): void {
+    if (this.hero) this.hero.dispose();
+    if (this.armyAssets) this.armyAssets.uniforms.uVat.value.dispose();
     this.group.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (mesh.geometry) mesh.geometry.dispose();
