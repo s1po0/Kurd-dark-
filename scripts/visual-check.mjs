@@ -89,22 +89,28 @@ try {
   await sleep(300);
 
   await page.evaluate(() => {
-    window.__kurd.world.settlements[9].recruitPool = [{ troopId: 'tribal_recruit', count: 6, xp: 0 }];
-    window.__kurd.world.player.gold = 200;
+    const w = window.__kurd.world;
+    if (w.pendingEncounter) w.resolveEncounter('flee');
+    w.clock.speed = 0;
+    w.settlements[9].recruitPool = [{ troopId: 'tribal_recruit', count: 6, xp: 0 }];
+    w.player.gold = 200;
     window.__kurd.selectSettlement(9);
   });
   await sleep(500);
   await page.screenshot({ path: 'shot-recruit.png' });
   await page.click('#rp-tribal_recruit-1');
-  await sleep(300);
-  const troopsAfter = await page.textContent('#stat-troops');
+  await sleep(900);
+  const troopsAfter = await page.evaluate(() => window.__kurd.world.playerParty.troops.reduce((a, s) => a + s.count, 0));
   console.log('troops after recruit:', troopsAfter);
   await page.evaluate(() => window.__kurd.selectParty(0));
   await sleep(400);
   await page.screenshot({ path: 'shot-party.png' });
 
   await page.evaluate(() => {
-    const lord = window.__kurd.world.parties.find((p) => p.kind === 'lord');
+    const w = window.__kurd.world;
+    if (w.pendingEncounter) w.resolveEncounter('flee');
+    w.clock.speed = 0;
+    const lord = w.parties.find((p) => p.kind === 'lord');
     window.__kurd.openParley(lord.id);
   });
   await sleep(600);
@@ -131,6 +137,32 @@ try {
   await sleep(200);
   await page.click('text=✕ Resume');
   await sleep(300);
+
+  await page.evaluate(() => {
+    const w = window.__kurd.world;
+    if (w.pendingEncounter) w.resolveEncounter('flee');
+    w.clock.speed = 0;
+  });
+  await sleep(300);
+  await page.click('#btn-menu');
+  await sleep(300);
+  await page.click('text=⚙ Settings');
+  await sleep(300);
+  await page.click('#mn-body button:nth-child(1)');
+  await sleep(400);
+  const dirKu = await page.evaluate(() => document.documentElement.dir);
+  const kuLabel = await page.textContent('#mn-body button:nth-child(2)');
+  console.log('ku dir:', dirKu, '| graphics label:', kuLabel);
+  await page.screenshot({ path: 'shot-ku.png' });
+  await page.click('#mn-body button:nth-child(1)');
+  await sleep(300);
+  const dirEn = await page.evaluate(() => document.documentElement.dir);
+  console.log('back to en dir:', dirEn);
+  await page.click('text=← Back');
+  await sleep(200);
+  await page.click('text=✕ Resume');
+  await sleep(300);
+  console.log('fps (swiftshader):', await page.evaluate(() => window.__kurd.fps));
 
   const canvasInfo = await page.evaluate(() => {
     const c = document.querySelector('canvas');
