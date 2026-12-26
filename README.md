@@ -17,7 +17,7 @@ Deploy: GitHub Pages (M8). Android: TWA wrapper (M8).
 
 ## Controls
 
-**Campaign:** tap map = move · tap party/settlement = info · drag = pan · wheel/pinch = zoom · Space = pause · 1/2/4 = speed · settlement panel → ⚖ Trade / recruit · party panel → upgrades / prisoners · lord encounter → 🗣 Parley
+**Campaign:** tap map = move · tap party/settlement = info · drag = pan · wheel/pinch = zoom · Space = pause · 1/2/4 = speed · ☰ = menu (save/load/settings) · settlement panel → ⚖ Trade / recruit · party panel → upgrades / prisoners · lord encounter → 🗣 Parley
 **Battle:** WASD/arrows or touch stick = move lord · LMB/Hit = attack · RMB/Block = block · 1/2/3 = group · Q charge · E hold · R advance · F follow · T retreat · G formation · Space pause
 
 ## Milestone Status
@@ -31,8 +31,8 @@ Deploy: GitHub Pages (M8). Android: TWA wrapper (M8).
 | M2 | Battle core (units, orders, morale, rout) | ✅ done | 8798f17 |
 | M3 | Settlements & economy (production, food, prosperity, market, trade) | ✅ done | c205ae6 |
 | M4 | Troops & recruitment (XP/upgrades, wages, morale, wounded, prisoners) | ✅ done | 262a548 |
-| M5 | Lords & diplomacy (AI lords, war/truce/peace, raids, sieges, fiefs) | ✅ done | (this commit) |
-| M6 | Save/load, UI, i18n (ku/en) | ⬜ planned | — |
+| M5 | Lords & diplomacy (AI lords, war/truce/peace, raids, sieges, fiefs) | ✅ done | cb4501b |
+| M6 | Save/load, menus, settings (i18n ku/en next) | 🚧 in progress | 4999781 |
 | M7 | Balance & performance | ⬜ planned | — |
 | M8 | Pages deploy + Android | ⬜ planned | — |
 
@@ -40,8 +40,9 @@ Deploy: GitHub Pages (M8). Android: TWA wrapper (M8).
 
 Full design document: [`docs/GDD.md`](docs/GDD.md) — systems, formulas, unit stats, faction lore, acceptance criteria.
 Changelog: [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
+Upstream agent skills manifest: [`skills/upstream/README.md`](skills/upstream/README.md).
 
 ## Agent
 
-Built by **Kurd Game Forge** (dedicated game-dev agent, see `skills/bannerlord-game-agent/`).
+Built by **Kurd Game Forge** (dedicated game-dev agent, see `skills/bannerlord-game-agent/`), with imported specialist skills `threejs-awesome-graphics`, `threejs-web-engines`, `gamedev-disciplines`.
 Iron rule: every verified increment is pushed here — GitHub history is the backup.
