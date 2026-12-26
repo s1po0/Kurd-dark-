@@ -1,11 +1,13 @@
 import type { CampaignWorld } from '../campaign/world';
 import { MANUAL_SLOTS, AUTOSAVE_SLOT, slotInfo, saveToSlot, loadFromSlot, exportSaveJson, importSaveJson, type SaveData } from '../core/save';
 import { localize, getLang, setLang, onLangChange } from './i18n';
+import { CreatorPanel } from './creator';
+import { DEFAULT_APPEARANCE, type CharacterAppearance } from '../core/appearance';
 
 export type Quality = 'low' | 'medium' | 'high';
 
 export interface MenuCallbacks {
-  onNew: () => void;
+  onNew: (a: CharacterAppearance, name: string) => void;
   onLoad: (data: SaveData) => void;
   onQuality: (q: Quality) => void;
   onClose: () => void;
@@ -17,9 +19,14 @@ export class MainMenu {
   private cb: MenuCallbacks;
   private body!: HTMLElement;
   private view: 'main' | 'load' | 'save' | 'settings' = 'main';
+  private creator: CreatorPanel | null = null;
   quality: Quality = 'high';
 
-  constructor(getWorld: () => CampaignWorld, cb: MenuCallbacks) {
+  constructor(
+    getWorld: () => CampaignWorld,
+    cb: MenuCallbacks,
+    private getAppearance: () => CharacterAppearance = () => DEFAULT_APPEARANCE,
+  ) {
     this.getWorld = getWorld;
     this.cb = cb;
     this.el = document.createElement('div');
@@ -56,7 +63,7 @@ export class MainMenu {
         const d = loadFromSlot(AUTOSAVE_SLOT);
         if (d) this.cb.onLoad(d);
       }, auto !== null, true);
-      this.btn('✦ New Game', () => this.cb.onNew());
+      this.btn('✦ New Game', () => this.openCreator());
       this.btn('📂 Load Game', () => {
         this.view = 'load';
         this.render();
@@ -70,7 +77,7 @@ export class MainMenu {
         this.render();
       });
       this.btn('⬇ Export save file', () => {
-        const blob = new Blob([exportSaveJson(this.getWorld())], { type: 'application/json' });
+        const blob = new Blob([exportSaveJson(this.getWorld(), this.getAppearance())], { type: 'application/json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
         a.download = 'kurdcastle-save.json';
@@ -104,7 +111,7 @@ export class MainMenu {
           }, info !== null);
         } else {
           this.btn(`${label}${info ? ` — ${info.date}, ${info.gold}g` : ' — empty'}  [overwrite]`, () => {
-            saveToSlot(s, this.getWorld());
+            saveToSlot(s, this.getWorld(), this.getAppearance());
             this.render();
           });
         }
@@ -129,6 +136,22 @@ export class MainMenu {
         this.render();
       });
     }
+  }
+
+  private openCreator(): void {
+    this.hide();
+    this.creator = new CreatorPanel(
+      (a, name) => {
+        this.creator?.dispose();
+        this.creator = null;
+        this.cb.onNew(a, name);
+      },
+      () => {
+        this.creator?.dispose();
+        this.creator = null;
+        this.show();
+      },
+    );
   }
 
   show(): void {

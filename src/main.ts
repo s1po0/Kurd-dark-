@@ -18,6 +18,7 @@ import { TradePanel } from './ui/tradePanel';
 import { ParleyPanel } from './ui/parleyPanel';
 import { MainMenu, type Quality } from './ui/menu';
 import { restoreWorld, saveToSlot, AUTOSAVE_SLOT, type SaveData } from './core/save';
+import { DEFAULT_APPEARANCE, type CharacterAppearance } from './core/appearance';
 import { initLang } from './ui/i18n';
 import { settings } from './core/settings';
 import type { Group, Formation } from './battle/formations';
@@ -31,6 +32,7 @@ const hudEl: HTMLElement = hudRoot;
 initLang();
 
 let world = new CampaignWorld(1071);
+let appearance: CharacterAppearance = { ...DEFAULT_APPEARANCE };
 const { renderer, scene, sun } = createScene(app);
 const strategyCam = new StrategyCamera(appEl.clientWidth / appEl.clientHeight);
 
@@ -109,6 +111,7 @@ function attachWorld(w: CampaignWorld): void {
   terrainView.terrainMesh.geometry.boundsTree = new MeshBVH(terrainView.terrainMesh.geometry);
   settlementViews = buildSettlementViews(w.settlements, w.terrain);
   partyView = new PartyView();
+  partyView.setPlayerAppearance(appearance);
   campaignGroups = [terrainView.group, ...settlementViews.groups, partyView.group];
   for (const g of campaignGroups) scene.add(g);
   if (tradePanel) {
@@ -127,7 +130,7 @@ function attachWorld(w: CampaignWorld): void {
     if (enemy) hud.showEncounter(enemy);
   });
   w.events.on('dayPassed', () => {
-    saveToSlot(AUTOSAVE_SLOT, w);
+    saveToSlot(AUTOSAVE_SLOT, w, appearance);
   });
   strategyCam.centerOn(player.pos.x, player.pos.y);
 }
@@ -149,13 +152,18 @@ function applyQuality(q: Quality): void {
   renderer.setSize(appEl.clientWidth, appEl.clientHeight);
 }
 
-const menu = new MainMenu(() => world, {
-  onNew: () => {
+const menu = new MainMenu(
+  () => world,
+  {
+  onNew: (a: CharacterAppearance, name: string) => {
+    appearance = a;
     attachWorld(new CampaignWorld((Math.random() * 2147483646) | 0));
+    world.player.name = name;
     world.clock.speed = 1;
     menu.hide();
   },
   onLoad: (d: SaveData) => {
+    appearance = d.appearance ?? { ...DEFAULT_APPEARANCE };
     attachWorld(restoreWorld(d));
     menu.hide();
   },
@@ -164,7 +172,9 @@ const menu = new MainMenu(() => world, {
     menu.hide();
     if (world.clock.speed === 0) world.clock.speed = 1;
   },
-});
+  },
+  () => appearance,
+);
 attachWorld(world);
 menu.show();
 world.clock.speed = 0;
@@ -189,7 +199,7 @@ function startBattle(enemyId: number): void {
     biome,
   );
   battleEnemyId = enemyId;
-  battleView = new BattleView(battleSim);
+  battleView = new BattleView(battleSim, appearance);
   battleView.terrainMesh.geometry.boundsTree = new MeshBVH(battleView.terrainMesh.geometry);
   for (const g of campaignGroups) scene.remove(g);
   scene.add(battleView.group);
