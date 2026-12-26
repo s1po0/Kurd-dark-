@@ -40,6 +40,7 @@ Deploy: GitHub Pages via `.github/workflows/pages.yml` (auto on push to main) �
 | M11 | Realistic humans (CC0 body/hair + morphs, plate & cloth kit, procedural poses, VAT-baked instanced armies) | ✅ done | 6d74393 |
 | M11c | Character creator (3D preview, morph sliders, swatches) + save v2 with v1 migration | ✅ done | 5a59498 |
 | M12 | Castle grandeur (concentric walls, great keep, 8+ towers, bailey) + clear settlement courtyards | ✅ done | 9b2a4f3 |
+| M13a | Terrain splat layers + blended detail normals (r170 derivative TBN) | ✅ done | d29e637 |
 
 ## Design
 
