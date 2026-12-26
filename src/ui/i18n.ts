@@ -1,6 +1,16 @@
 export type Lang = 'en' | 'ku';
 
 const PAIRS: [string, string][] = [
+  ['Zagros, 1071 AD. Five dynasties carve the mountains — Shaddadids, Marwanids, Hasanwayhids, Annazids, Ayyubids. Between them, raiders burn what the lords forget.', 'زاگرۆس، ١٠٧١ی زایینی. پێنج خێزان چیاکان دابەش دەکەن — شەدادی، مەروانی، حەسەنەوی، عەننازی، ئەییوبی. لە نێوانیاندا، چەتەکان ئەوە دەسووتێنن کە لۆردەکان لەبیری دەکەن.'],
+  ['Your father fell defending Barzan. Your home is ash; your inheritance: eight loyal recruits and a rusted blade. The last words of your brother: "Rebuild our house, or die forgotten."', 'باوکت لە بەرگریکردن لە بارزان کوژرا. ماڵەکەت خۆڵەمێشە؛ میراتەکەت: هەشت داگیرکراوی دڵسۆز و شمشێرێکی ژەنگاوی. دوایین وشەی براکەت: «خێزانەکەمان دووبارە دروست بکەوە، یان لەبیرکراو بمرە.»'],
+  ['Smoke on the road — the raiders who burned your home are still nearby. This is where your banner rises.', 'دووکەڵ لەسەر ڕێگاکە — ئەو چەتانەی ماڵەکەیان سووتاند هێشتا نزیکە. لێرە ئاڵاکەت هەڵدەستێت.'],
+  ['To battle →', 'بۆ شەڕ →'],
+  ['Skip intro', 'تێپەڕاندنی سەرەتا'],
+  ['Your first fight: rout the raiders!', 'یەکەم شەڕت: چەتەکان تێک بشکێنە!'],
+  ['Move: left stick / WASD', 'جوڵە: ستیکی چەپ / WASD'],
+  ['Attack: Hit / left click', 'هێرش: لێدان / کرتەی چەپ'],
+  ['Block: Block / right click', 'پاراستن: پاراستن / کرتەی ڕاست'],
+  ['Your story begins. Rebuild your house: recruit 5 men and amass 100 gold.', 'چیرۆکەکەت دەست پێدەکات. خێزانەکەت دووبارە دروست بکەوە: ٥ پیاو داگیر بکە و ١٠٠ زێڕ کۆبکەوە.'],
   ['Continue (no autosave)', 'بەردەوامبوون (خۆپاشەکەوت نییە)'],
   ['Continue →', 'بەردەوامبوون →'],
   ['Continue', 'بەردەوامبوون'],

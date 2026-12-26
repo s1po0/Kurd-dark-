@@ -3,6 +3,7 @@ import { MANUAL_SLOTS, AUTOSAVE_SLOT, slotInfo, saveToSlot, loadFromSlot, export
 import { localize, getLang, setLang, onLangChange } from './i18n';
 import { CreatorPanel } from './creator';
 import { DEFAULT_APPEARANCE, type CharacterAppearance } from '../core/appearance';
+import { settings } from '../core/settings';
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -20,7 +21,7 @@ export class MainMenu {
   private body!: HTMLElement;
   private view: 'main' | 'load' | 'save' | 'settings' = 'main';
   private creator: CreatorPanel | null = null;
-  quality: Quality = 'high';
+  quality: Quality = settings.quality;
 
   constructor(
     getWorld: () => CampaignWorld,
