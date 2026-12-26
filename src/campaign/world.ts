@@ -558,15 +558,42 @@ export class CampaignWorld {
     dailyTroops(this);
     dailyDiplomacy(this);
     for (const s of this.settlements) {
-      if (s.kind !== 'village') continue;
-      const culture = this.factions[s.factionId].culture;
-      const id = culture === 'kurdish' ? 'tribal_recruit' : 'city_levy';
-      const add = this.rng.int(2, 4);
-      const existing = s.recruitPool.find((r) => r.troopId === id);
-      const current = existing ? existing.count : 0;
-      const total = Math.min(12, current + add);
-      if (existing) existing.count = total;
-      else s.recruitPool.push({ troopId: id, count: total, xp: 0 });
+      if (s.kind === 'village') {
+        const culture = this.factions[s.factionId].culture;
+        const id = culture === 'kurdish' ? 'tribal_recruit' : 'city_levy';
+        const add = this.rng.int(2, 4);
+        const existing = s.recruitPool.find((r) => r.troopId === id);
+        const current = existing ? existing.count : 0;
+        const total = Math.min(12, current + add);
+        if (existing) existing.count = total;
+        else s.recruitPool.push({ troopId: id, count: total, xp: 0 });
+      } else {
+        const culture = this.factions[s.factionId]?.culture === 'kurdish' ? 'kurdish' : 'mesopotamian';
+        const id = culture === 'kurdish' ? 'mountain_spearman' : 'spear_levy';
+        const existing = s.recruitPool.find((r) => r.troopId === id);
+        const current = existing ? existing.count : 0;
+        const total = Math.min(8, current + this.rng.int(1, 2));
+        if (existing) existing.count = total;
+        else s.recruitPool.push({ troopId: id, count: total, xp: 0 });
+      }
+    }
+    if (this.clock.dayIndex % 7 === 0) {
+      const bandits = this.parties.filter((p) => p.kind === 'bandit').length;
+      if (bandits < 4) {
+        const pos = this.terrain.randomLandPoint(this.rng, { x: 120, y: 120 }, 90);
+        const size = Math.min(30, 8 + this.rng.int(0, 4) + Math.floor(this.player.renown / 50));
+        this.addParty({
+          kind: 'bandit',
+          name: 'Looter Pack',
+          factionId: BANDIT_FACTION,
+          pos,
+          troops: [{ troopId: 'looter', count: size, xp: 0 }],
+          leaderName: 'Bandit Chief',
+          gold: this.rng.int(20, 60),
+          morale: 45,
+        });
+        this.addLog('Fresh bandit packs roam the roads.');
+      }
     }
   }
 }
