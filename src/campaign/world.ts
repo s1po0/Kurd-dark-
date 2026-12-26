@@ -51,7 +51,7 @@ export class CampaignWorld {
   private lastDay = 0;
   private nextPartyId = 0;
   private acc = 0;
-  private prevSpeed = 1;
+  prevSpeed = 1;
 
   constructor(seed: number) {
     this.seed = seed;
@@ -310,6 +310,12 @@ export class CampaignWorld {
 
   get interpolation(): number {
     return Math.max(0, Math.min(1, this.acc));
+  }
+
+  syncClockBoundaries(): void {
+    this.lastHour = Math.floor(this.clock.totalMinutes / 60);
+    this.lastDay = this.clock.dayIndex;
+    this.acc = 0;
   }
 
   advanceGameMinutes(minutes: number): void {
