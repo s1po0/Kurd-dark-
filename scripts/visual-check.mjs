@@ -85,6 +85,21 @@ try {
   await page.click('#tr-close');
   await sleep(300);
 
+  await page.evaluate(() => {
+    window.__kurd.world.settlements[9].recruitPool = [{ troopId: 'tribal_recruit', count: 6, xp: 0 }];
+    window.__kurd.world.player.gold = 200;
+    window.__kurd.selectSettlement(9);
+  });
+  await sleep(500);
+  await page.screenshot({ path: 'shot-recruit.png' });
+  await page.click('#rp-tribal_recruit-1');
+  await sleep(300);
+  const troopsAfter = await page.textContent('#stat-troops');
+  console.log('troops after recruit:', troopsAfter);
+  await page.evaluate(() => window.__kurd.selectParty(0));
+  await sleep(400);
+  await page.screenshot({ path: 'shot-party.png' });
+
   const canvasInfo = await page.evaluate(() => {
     const c = document.querySelector('canvas');
     if (!c) return null;

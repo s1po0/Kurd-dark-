@@ -6,6 +6,7 @@ import { autoResolve, partySize } from '../src/battle/autoResolve';
 import { BattleSim, type BattleForce } from '../src/battle/battleSim';
 import { applyBattleResult } from '../src/battle/aftermath';
 import { priceOf, trade, cargoCap, cargoUsed, dailyEconomy } from '../src/economy/market';
+import { dailyTroops, recruit, upgradeStack, sellPrisoners, recruitPrisoners, partyCap, dailyWage, grantBattleXp } from '../src/troops/party';
 import { GOODS } from '../data/goods';
 import type { Party } from '../src/core/types';
 
@@ -19,7 +20,7 @@ function check(name: string, cond: boolean): void {
   }
 }
 
-console.log('smoke: KurdCastle M3');
+console.log('smoke: KurdCastle M4');
 
 const rng = new Rng(42);
 const a = [rng.next(), rng.next(), rng.next()];
@@ -101,7 +102,7 @@ function fakeParty(id: number): Party {
   return {
     id, kind: 'bandit', name: 'Test', factionId: 5,
     pos: { x: 0, y: 0 }, prevPos: { x: 0, y: 0 }, target: null, path: null, pathIndex: 0,
-    troops: [{ troopId: 'looter', count: 12, xp: 0 }], prisoners: [], inventory: {},
+    troops: [{ troopId: 'looter', count: 12, xp: 0 }], prisoners: [], wounded: [], inventory: {},
     gold: 0, morale: 50, leaderName: 'T', aiState: 'patrol', aiTimer: 0, encounterCooldown: 0, speedCache: 0,
   };
 }
@@ -190,6 +191,7 @@ while (we.clock.dayIndex < 30 && gd++ < 2000) {
 check('grain cheaper in producing village than town', priceOf(grainVillage, 'grain') < priceOf(someTown, 'grain'));
 check('faction taxes accumulate', we.factionGold[1] > 500);
 const pBefore = priceOf(grainVillage, 'grain');
+we.player.gold = 500;
 const gold0 = we.player.gold;
 const rb = trade(we, grainVillage.id, 'grain', 5);
 check('buy works (gold down, inventory up)', rb.ok && we.player.gold < gold0 && (we.player.inventory.grain ?? 0) === 5);
@@ -207,6 +209,57 @@ dailyEconomy(we);
 check('starvation decays prosperity', starved.prosperity < pros0);
 const caravan = we.parties.find((p) => p.kind === 'caravan');
 check('caravan traded or carries goods', !caravan || caravan.gold !== 800 || Object.values(caravan.inventory).some((n) => n > 0));
+
+check('battle records kills per troop', typeof resB.kills[0] === 'object' && typeof resB.kills[1] === 'object');
+const wx = new CampaignWorld(1071);
+grantBattleXp(wx, { tribal_recruit: 3 }, true);
+check('xp grant formula (kills+survived+victory)', wx.playerParty.troops[0].xp > 0 && wx.player.xp > 0);
+
+const wu = new CampaignWorld(1071);
+wu.player.gold = 500;
+wu.playerParty.troops[0].xp = 200;
+const ru = upgradeStack(wu, 'tribal_recruit', 'mountain_spearman');
+check('upgrade applies with xp+gold', ru.ok && wu.playerParty.troops[0].troopId === 'mountain_spearman' && wu.player.gold === 475);
+check('upgrade blocked without xp', !upgradeStack(wu, 'mountain_spearman', 'zagros_guard').ok);
+
+const wr = new CampaignWorld(1071);
+wr.player.gold = 500;
+wr.settlements[9].recruitPool = [{ troopId: 'tribal_recruit', count: 6, xp: 0 }];
+const rr = recruit(wr, 9, 'tribal_recruit', 2);
+check('recruit works (pool down, troops up)', rr.ok && partySize(wr.playerParty) === 10);
+wr.playerParty.troops[0].count = partyCap(wr);
+const rr2 = recruit(wr, 9, 'tribal_recruit', 1);
+check('recruit blocked at party cap', !rr2.ok && rr2.reason === 'cap');
+
+const ww = new CampaignWorld(1071);
+ww.player.gold = 1000;
+const wage = dailyWage(ww.playerParty);
+dailyTroops(ww);
+check('wages paid daily', ww.player.gold === 1000 - wage);
+ww.player.gold = 0;
+const m0 = ww.playerParty.morale;
+dailyTroops(ww);
+check('unpaid wages + no food hurt morale', ww.playerParty.morale < m0);
+ww.playerParty.troops[0].count = 40;
+ww.playerParty.morale = 20;
+dailyTroops(ww);
+check('low morale causes desertion', ww.playerParty.troops[0].count === 38);
+ww.playerParty.wounded = [{ troopId: 'tribal_recruit', count: 10, xp: 0 }];
+ww.playerParty.troops[0].count = 10;
+ww.playerParty.morale = 60;
+ww.player.gold = 1000;
+const beforeHeal = partySize(ww.playerParty);
+dailyTroops(ww);
+check('wounded recover into troops', partySize(ww.playerParty) === beforeHeal + 2 && ww.playerParty.wounded[0].count === 8);
+ww.playerParty.prisoners = [{ troopId: 'looter', count: 4, xp: 0 }];
+const g0 = ww.player.gold;
+const sold = sellPrisoners(ww);
+check('sell prisoners for gold', sold === 72 && ww.player.gold === g0 + 72 && ww.playerParty.prisoners.length === 0);
+ww.playerParty.prisoners = [{ troopId: 'looter', count: 4, xp: 0 }];
+ww.playerParty.morale = 60;
+const m1 = ww.playerParty.morale;
+const rp = recruitPrisoners(ww, 'looter', 2);
+check('recruit bandit prisoners (morale -5)', rp.ok && ww.playerParty.morale === m1 - 5);
 
 if (failures > 0) {
   console.error(`smoke: ${failures} failure(s)`);
