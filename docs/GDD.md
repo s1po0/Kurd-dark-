@@ -1,6 +1,6 @@
 # KurdCastle: Banners of Zagros — Game Design Document
 
-**Version:** 0.1 (kickoff) · **Stack:** TypeScript + Three.js (WebGL) · **Platform:** Browser (mobile-first, S23 Ultra target) → GitHub Pages → Android (TWA)
+**Version:** 0.2 (M4) · **Stack:** TypeScript + Three.js (WebGL) · **Platform:** Browser (mobile-first, S23 Ultra target) → GitHub Pages → Android (TWA)
 **Repo:** `s1po0/Kurd-dark-` · **Agent:** Kurd Game Forge
 
 > A Mount & Blade: Bannerlord-style medieval strategy/action game set in the Zagros mountains and Mesopotamian plains, inspired by the real Kurdish dynasties of the 10th–12th centuries: **Shaddadids, Marwanids, Hasanwayhids, Annazids**, and the **Ayyubid** expansion. You start as a minor lord with a small warband and rise to rule a kingdom through battle, trade, and diplomacy.
@@ -131,11 +131,12 @@ Bandit line: Looters (T1) → Brigand (T2) → Raider (T3) → Bandit Chief (T4)
 | Cavalry ×1.6 speed, +20% HP, +30% wage | | | | | | | |
 
 ### 4.4 XP, upgrades, party limits
-- Battle XP per unit: `kills·15 + survived·10 + victory·20`; leader gets `ΣunitXP·0.2`.
-- Upgrade: requires XP threshold + gold cost (`tier·25`) → choose branch when tree forks.
-- **Party cap** = `20 + leadership·5 + renown/50` (prisoners count 0.5). Over cap: −1 morale/day per excess.
+- Battle XP per unit: `kills·15 + survived·10 + victory·20` (per-stack kills tracked by battle sim; auto-resolve uses survived+victory); leader gets `ΣkillXP·0.2 + victory bonus`. Stack `xp` stores the per-unit average.
+- Upgrade: requires `stack.xp >= upgradeXp` + flat gold cost `tier·25` → choose branch when tree forks; stack xp resets.
+- **Party cap** = `20 + leadership·5 + renown/50` (prisoners and wounded count 0.5). Over cap: −1 morale/day per excess.
 - **Wages** paid daily at dawn; unpaid → morale −8/day, desertion 5%/night below morale 30.
-- **Morale** (0–100, start 50): `+6 food variety, +4 recent victory (7 days), +leadership·0.5, −10 unpaid, −8 starvation, −6 heavy losses (>30% in battle), −4 over cap`. Desertion check nightly if < 30.
+- **Wounded:** 30% of player battle deaths become wounded; recover 20%/day (+2%/medicine level) back into troops.
+- **Morale** (0–100, start 50): `+6 food (grain/fish/ale consumed 1 per 10 troops/day), +4 recent victory (7 days), +leadership·0.5, −8 unpaid, −8 no food, −1/excess over cap`. Desertion check nightly if < 30.
 
 ---
 
@@ -154,7 +155,7 @@ Per unit per tick:
    `hitChance = clamp(0.55 + (atkSkill − defSkill)·0.02 + weaponBonus − shieldBonus − rangePenalty, 0.15, 0.95)`
    `damage = baseDmg · matrixMult · (1 − armor/(armor+40)) · rand(0.85, 1.15)`
    - Melee cooldown 1.2 s; bow 2.0 s (accuracy −0.004/m beyond 15 m); crossbow 3.0 s, +0.1 hit.
-4. **Morale tick:** side morale = mean(unit morale); unit morale drops on nearby deaths (−2 per death within 5 m), rises on kills (+1). **Rout at < 25**: unit flees toward map edge; battle ends when one side has 0 non-routed units or >70% routed.
+4. **Morale tick:** side morale = mean(unit morale); unit morale drops on nearby deaths (−2 per death within 5 m), rises on kills (+1). **Rout at < 25**: unit flees toward map edge; battle ends when one side has 0 non-routed units or >70% routed. Army-collapse pressure: side losing >40% of its force drains morale 1.5/s.
 
 ### 5.3 Player control
 - **Direct control:** WASD move, mouse aim, LMB attack, RMB block (−40% damage taken, −50% speed), Space dodge (0.5 s i-frames, 3 s cooldown). Player unit = leader with ×1.5 stats.
@@ -241,7 +242,7 @@ src/
   view/      scene.ts · terrainMesh.ts · partyView.ts (instanced) · settlementView.ts · battleView.ts · camera.ts
   ui/        hud.ts · panels.ts · battleHud.ts · i18n.ts
 data/        troops.ts · goods.ts · factions.ts · names.ts
-scripts/     smoke.ts (headless: boot sim, N days, auto-battle, save/load roundtrip)
+scripts/     smoke.ts (headless: boot sim, N game-days, auto-battle, save/load roundtrip)
 ```
 
 **Hard rules:** sim layer (`core/campaign/settlement/battle/troops/diplomacy/economy`) has **zero Three.js/DOM imports** — runs headless in Node for tests. View subscribes to sim events; UI dispatches commands. All randomness via seeded RNG. Fixed timestep 10 Hz sim; render interpolation.
