@@ -91,10 +91,10 @@ function well(b: Buckets) {
   b.roof.push(gableRoof(1.4, 1.0, 0.5, WHITE).translate(0, 1.45, 0));
 }
 
-function gatehouse(b: Buckets, z: number, gateW: number) {
+function gatehouse(b: Buckets, z: number, gateW: number, r = 1.0, th = 4.6) {
   for (const sx of [-1, 1]) {
     const tb = newBuckets();
-    tower(tb, 1.0, 4.6, false);
+    tower(tb, r, th, false);
     (Object.keys(tb) as BucketKey[]).forEach((k) => {
       for (const g of tb[k]) {
         g.translate(sx * gateW, 0, z);
@@ -102,8 +102,18 @@ function gatehouse(b: Buckets, z: number, gateW: number) {
       }
     });
   }
-  b.slate.push(box(gateW * 2 + 1.6, 1.1, 1.3, 0, 4.0, z, WHITE));
-  b.dark.push(box(gateW * 1.5, 2.6, 0.3, 0, 1.3, z + 0.55, DOOR));
+  b.slate.push(box(gateW * 2 + 1.6, 1.1, 1.3, 0, th - 0.6, z, WHITE));
+  b.dark.push(box(gateW * 1.5, th * 0.6, 0.3, 0, th * 0.3, z + 0.55, DOOR));
+}
+
+function place(b: Buckets, src: Buckets, x: number, z: number, rot = 0) {
+  (Object.keys(src) as BucketKey[]).forEach((k) => {
+    for (const g of src[k]) {
+      if (rot) g.rotateY(rot);
+      g.translate(x, 0, z);
+      b[k].push(g);
+    }
+  });
 }
 
 export function buildSettlementViews(settlements: Settlement[], terrain: Terrain): SettlementViews {
@@ -155,31 +165,62 @@ export function buildSettlementViews(settlements: Settlement[], terrain: Terrain
       group.add(pole, flag.mesh);
       flags.push(flag);
     } else if (s.kind === 'castle') {
-      const size = 7.5;
-      house(b, 4.2, 5, 4.2, false, ROOF_DARK_TINT);
+      const size = 11;
+      const outer = 15;
+      house(b, 6, 8, 6, false, ROOF_DARK_TINT);
       for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-        b.brick.push(cyl(0.55, 0.65, 6.2, 10, sx * 2.1, 3.1, sz * 2.1, WHITE));
-        b.roof.push(cone(0.75, 1.5, 10, sx * 2.1, 6.2 + 0.75, sz * 2.1, ROOF_DARK_TINT));
+        b.brick.push(cyl(0.8, 0.95, 10, 10, sx * 3, 5, sz * 3, WHITE));
+        b.roof.push(cone(1.05, 2.2, 10, sx * 3, 11.1, sz * 3, ROOF_DARK_TINT));
       }
-      crenellatedWallAt(b, size * 2, 3.0, 0.8, 0, -size);
-      crenellatedWallAt(b, size * 2, 3.0, 0.8, 0, size);
-      crenellatedWallAt(b, 0.8, 3.0, size * 2, -size, 0);
-      crenellatedWallAt(b, 0.8, 3.0, size * 2, size, 0);
+      const hall = newBuckets();
+      house(hall, 4.5, 3.4, 7, false, ROOF_DARK_TINT);
+      place(b, hall, 6.5, -4.5, Math.PI / 2);
+      const chapel = newBuckets();
+      house(chapel, 3, 2.6, 4.5, true, WHITE);
+      place(b, chapel, -6.5, 5, Math.PI / 2);
+      crenellatedWallAt(b, size * 2, 5.5, 1.2, 0, -size);
+      crenellatedWallAt(b, size * 2, 5.5, 1.2, 0, size);
+      crenellatedWallAt(b, 1.2, 5.5, size * 2, -size, 0);
+      crenellatedWallAt(b, 1.2, 5.5, size * 2, size, 0);
       for (const [x, z] of [[-size, -size], [size, -size], [-size, size], [size, size]]) {
         const tb = newBuckets();
-        tower(tb, 1.3, 5.6, true);
-        (Object.keys(tb) as BucketKey[]).forEach((k) => {
-          for (const g of tb[k]) {
-            g.translate(x, 0, z);
-            b[k].push(g);
-          }
-        });
+        tower(tb, 2.2, 9.5, true);
+        place(b, tb, x, z);
       }
-      gatehouse(b, size, 1.5);
-      const flag = new Flag(color, 1.8, 1.1, s.id * 2.1);
-      flag.mesh.position.set(0.95, 7.2, 0);
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 5), new THREE.MeshStandardMaterial({ color: BEAM }));
-      pole.position.set(0, 6.5, 0);
+      for (const [x, z] of [[0, -size], [-size, 0], [size, 0]]) {
+        const tb = newBuckets();
+        tower(tb, 1.6, 7.5, true);
+        place(b, tb, x, z);
+      }
+      gatehouse(b, size, 2.2, 1.6, 7.5);
+      crenellatedWallAt(b, outer * 2, 3.2, 0.9, 0, -outer);
+      crenellatedWallAt(b, outer * 2, 3.2, 0.9, 0, outer);
+      crenellatedWallAt(b, 0.9, 3.2, outer * 2, -outer, 0);
+      crenellatedWallAt(b, 0.9, 3.2, outer * 2, outer, 0);
+      for (const [x, z] of [[-outer, -outer], [outer, -outer], [-outer, outer], [outer, outer]]) {
+        const tb = newBuckets();
+        tower(tb, 1.5, 6, true);
+        place(b, tb, x, z);
+      }
+      gatehouse(b, outer, 2.4, 1.3, 5.5);
+      for (const [x, z, rot] of [[-12.5, 0, Math.PI / 2], [12.5, 0, Math.PI / 2], [0, -12.5, 0]]) {
+        const hb = newBuckets();
+        house(hb, 2.2, 2, 3.4, false, ROOF_DARK_TINT);
+        place(b, hb, x, z, rot);
+      }
+      const stables = newBuckets();
+      house(stables, 3, 2.2, 4.5, false, ROOF_DARK_TINT);
+      place(b, stables, -7, -7, 0.5);
+      const stables2 = newBuckets();
+      house(stables2, 3, 2.2, 4.5, false, ROOF_DARK_TINT);
+      place(b, stables2, 7, 7, 0.5);
+      const wb = newBuckets();
+      well(wb);
+      place(b, wb, -5, -6);
+      const flag = new Flag(color, 2.6, 1.5, s.id * 2.1);
+      flag.mesh.position.set(1.3, 12.6, 0);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.4, 5), new THREE.MeshStandardMaterial({ color: BEAM }));
+      pole.position.set(0, 11.2, 0);
       group.add(pole, flag.mesh);
       flags.push(flag);
     } else {
