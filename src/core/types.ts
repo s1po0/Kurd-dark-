@@ -46,7 +46,10 @@ export interface Party {
   name: string;
   factionId: number;
   pos: Vec2;
+  prevPos: Vec2;
   target: Vec2 | null;
+  path: Vec2[] | null;
+  pathIndex: number;
   troops: TroopStack[];
   prisoners: TroopStack[];
   gold: number;
@@ -54,6 +57,7 @@ export interface Party {
   leaderName: string;
   aiState: string;
   aiTimer: number;
+  encounterCooldown: number;
   speedCache: number;
 }
 
@@ -79,7 +83,7 @@ export interface Faction {
   id: number;
   name: string;
   nameKu: string;
-  culture: 'kurdish' | 'mesopotamian';
+  culture: 'kurdish' | 'mesopotamian' | 'bandit';
   color: number;
   capitalId: number;
   aggression: number;
