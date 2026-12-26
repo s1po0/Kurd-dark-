@@ -1,6 +1,7 @@
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { writeFileSync } from 'node:fs';
 
 const server = spawn('npx', ['vite', 'preview', '--port', '4173', '--strictPort'], {
   cwd: process.cwd(),
@@ -25,7 +26,11 @@ try {
     headless: true,
     args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader', '--disable-gpu-sandbox'],
   });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const page = await browser.newPage({ viewport: { width: 800, height: 500 } });
+  const cdp = await page.context().newCDPSession(page);
+  const snap = async (file) => {
+    await page.screenshot({ path: file, timeout: 90000 });
+  };
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => {
@@ -34,10 +39,11 @@ try {
 
   await page.goto('http://localhost:4173/', { waitUntil: 'networkidle' });
   await sleep(3500);
-  await page.screenshot({ path: 'shot-menu.png' });
+  await snap('shot-menu.png');
+  await page.evaluate(() => window.__kurd.setQuality('low'));
   await page.click('text=✦ New Game');
   await sleep(1500);
-  await page.screenshot({ path: 'shot-campaign.png' });
+  await snap('shot-campaign.png');
 
   const hudText = await page.textContent('#topbar');
   console.log('HUD:', hudText.replace(/\s+/g, ' ').trim());
@@ -46,7 +52,7 @@ try {
   await sleep(500);
   await page.keyboard.press('4');
   await sleep(4000);
-  await page.screenshot({ path: 'shot-moving.png' });
+  await snap('shot-moving.png');
 
   const hudText2 = await page.textContent('#topbar');
   console.log('HUD after 4x:', hudText2.replace(/\s+/g, ' ').trim());
@@ -57,19 +63,19 @@ try {
     await sleep(250);
   }
   await sleep(1500);
-  await page.screenshot({ path: 'shot-closeup.png' });
+  await snap('shot-closeup.png');
 
   await page.evaluate(() => window.__kurd.startBattle());
   await sleep(2500);
-  await page.screenshot({ path: 'shot-battle.png' });
+  await snap('shot-battle.png');
   await page.keyboard.press('q');
   await sleep(22000);
-  await page.screenshot({ path: 'shot-battle2.png' });
+  await snap('shot-battle2.png');
   const battleHud = await page.textContent('#bh-time').catch(() => 'no battle hud');
   console.log('battle time:', battleHud);
   await page.click('#bh-auto');
   await sleep(1500);
-  await page.screenshot({ path: 'shot-battle-end.png' });
+  await snap('shot-battle-end.png');
   const endTitle = await page.textContent('#bh-endtitle').catch(() => 'no end screen');
   console.log('battle end:', endTitle);
   await page.click('#bh-continue');
@@ -79,7 +85,7 @@ try {
 
   await page.evaluate(() => window.__kurd.openTrade(1));
   await sleep(800);
-  await page.screenshot({ path: 'shot-trade.png' });
+  await snap('shot-trade.png');
   const goldBefore = await page.textContent('#tr-gold');
   await page.click('#tr-buy-grain-1');
   await sleep(300);
@@ -97,14 +103,14 @@ try {
     window.__kurd.selectSettlement(9);
   });
   await sleep(500);
-  await page.screenshot({ path: 'shot-recruit.png' });
+  await snap('shot-recruit.png');
   await page.click('#rp-tribal_recruit-1');
   await sleep(900);
   const troopsAfter = await page.evaluate(() => window.__kurd.world.playerParty.troops.reduce((a, s) => a + s.count, 0));
   console.log('troops after recruit:', troopsAfter);
   await page.evaluate(() => window.__kurd.selectParty(0));
   await sleep(400);
-  await page.screenshot({ path: 'shot-party.png' });
+  await snap('shot-party.png');
 
   await page.evaluate(() => {
     const w = window.__kurd.world;
@@ -114,7 +120,7 @@ try {
     window.__kurd.openParley(lord.id);
   });
   await sleep(600);
-  await page.screenshot({ path: 'shot-parley.png' });
+  await snap('shot-parley.png');
   await page.click('#pa-close');
   await sleep(300);
 
@@ -132,7 +138,7 @@ try {
   await sleep(400);
   const savedOk = await page.evaluate(() => localStorage.getItem('kurdcastle_save_0') !== null);
   console.log('save slot 0 written:', savedOk);
-  await page.screenshot({ path: 'shot-save.png' });
+  await snap('shot-save.png');
   await page.click('text=← Back');
   await sleep(200);
   await page.click('text=✕ Resume');
@@ -153,7 +159,7 @@ try {
   const dirKu = await page.evaluate(() => document.documentElement.dir);
   const kuLabel = await page.textContent('#mn-body button:nth-child(2)');
   console.log('ku dir:', dirKu, '| graphics label:', kuLabel);
-  await page.screenshot({ path: 'shot-ku.png' });
+  await snap('shot-ku.png');
   await page.click('#mn-body button:nth-child(1)');
   await sleep(300);
   const dirEn = await page.evaluate(() => document.documentElement.dir);

@@ -5,106 +5,149 @@ import { worldToScene } from './terrainMesh';
 import { FACTIONS } from '../../data/factions';
 import { box, cyl, cone, gableRoof, mergeParts } from './geometry';
 import { Flag } from './flags';
+import { basicPbrMaterial, loadWorldSets } from './pbr';
 
 export interface SettlementViews {
   groups: THREE.Group[];
   flags: Flag[];
 }
 
-const STONE = 0x9a8f7a;
-const STONE_DARK = 0x7d7464;
-const PLASTER = 0xd8cbb0;
-const WOOD = 0x8a6f4d;
-const BEAM = 0x4a3826;
-const ROOF = 0x7a4a32;
-const ROOF_DARK = 0x5f3a28;
+const WHITE = 0xffffff;
+const BEAM = 0x5a432c;
 const DOOR = 0x3a2c1e;
+const ROOF_DARK_TINT = 0x9a7a66;
 
-function house(w: number, h: number, d: number, plaster: boolean, roofHex: number): THREE.BufferGeometry {
-  const parts = [
-    box(w, h * 0.3, d, 0, h * 0.15, 0, STONE_DARK),
-    box(w * 0.96, h * 0.7, d * 0.96, 0, h * 0.3 + h * 0.35, 0, plaster ? PLASTER : WOOD),
-    box(0.09, h * 0.7, 0.09, -w * 0.44, h * 0.65, -d * 0.44, BEAM),
-    box(0.09, h * 0.7, 0.09, w * 0.44, h * 0.65, -d * 0.44, BEAM),
-    box(0.09, h * 0.7, 0.09, -w * 0.44, h * 0.65, d * 0.44, BEAM),
-    box(0.09, h * 0.7, 0.09, w * 0.44, h * 0.65, d * 0.44, BEAM),
-    box(w * 0.98, 0.08, 0.08, 0, h * 0.62, d * 0.47, BEAM),
-    box(w * 0.98, 0.08, 0.08, 0, h * 0.62, -d * 0.47, BEAM),
-    gableRoof(w + 0.5, d + 0.5, h * 0.55, roofHex).translate(0, h, 0),
-    box(0.5, 0.85, 0.07, 0, 0.45, d * 0.48 + 0.02, DOOR),
-    box(0.28, 0.3, 0.06, -w * 0.26, h * 0.62, d * 0.48 + 0.02, 0x2a2418),
-    box(0.28, 0.3, 0.06, w * 0.26, h * 0.62, d * 0.48 + 0.02, 0x2a2418),
-  ];
-  return mergeParts(parts);
+type BucketKey = 'slate' | 'brick' | 'plaster' | 'wood' | 'roof' | 'dark';
+type Buckets = Record<BucketKey, THREE.BufferGeometry[]>;
+
+function newBuckets(): Buckets {
+  return { slate: [], brick: [], plaster: [], wood: [], roof: [], dark: [] };
 }
 
-function crenellatedWall(w: number, h: number, d: number, hex: number): THREE.BufferGeometry {
-  const parts = [box(w, h, d, 0, h / 2, 0, hex)];
+function house(b: Buckets, w: number, h: number, d: number, plaster: boolean, roofTint: number) {
+  b.slate.push(box(w, h * 0.3, d, 0, h * 0.15, 0, WHITE));
+  const wallKey: BucketKey = plaster ? 'plaster' : 'wood';
+  b[wallKey].push(box(w * 0.96, h * 0.7, d * 0.96, 0, h * 0.3 + h * 0.35, 0, WHITE));
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    b.wood.push(box(0.09, h * 0.7, 0.09, sx * w * 0.44, h * 0.65, sz * d * 0.44, BEAM));
+  }
+  b.wood.push(box(w * 0.98, 0.08, 0.08, 0, h * 0.62, d * 0.47, BEAM));
+  b.wood.push(box(w * 0.98, 0.08, 0.08, 0, h * 0.62, -d * 0.47, BEAM));
+  b.roof.push(gableRoof(w + 0.5, d + 0.5, h * 0.55, roofTint).translate(0, h, 0));
+  b.dark.push(box(0.5, 0.85, 0.07, 0, 0.45, d * 0.48 + 0.02, DOOR));
+  b.dark.push(box(0.28, 0.3, 0.06, -w * 0.26, h * 0.62, d * 0.48 + 0.02, 0x2a2418));
+  b.dark.push(box(0.28, 0.3, 0.06, w * 0.26, h * 0.62, d * 0.48 + 0.02, 0x2a2418));
+}
+
+function crenellatedWall(b: Buckets, w: number, h: number, d: number) {
+  b.slate.push(box(w, h, d, 0, h / 2, 0, WHITE));
   const alongX = w >= d;
   const len = alongX ? w : d;
   const n = Math.floor(len / 1.3);
   for (let i = 0; i <= n; i++) {
     const t = -len / 2 + (i / n) * len;
-    parts.push(alongX
-      ? box(0.65, 0.5, d + 0.06, t, h + 0.25, 0, hex)
-      : box(w + 0.06, 0.5, 0.65, 0, h + 0.25, t, hex));
+    b.slate.push(alongX
+      ? box(0.65, 0.5, d + 0.06, t, h + 0.25, 0, WHITE)
+      : box(w + 0.06, 0.5, 0.65, 0, h + 0.25, t, WHITE));
+    b.slate.push(alongX
+      ? box(0.5, 0.22, d + 0.22, t, h - 0.12, 0, WHITE)
+      : box(w + 0.22, 0.22, 0.5, 0, h - 0.12, t, WHITE));
+    if (i % 2 === 0) {
+      b.dark.push(alongX
+        ? box(0.09, 0.55, d + 0.04, t, h * 0.62, 0, 0x1a1610)
+        : box(w + 0.04, 0.55, 0.09, 0, h * 0.62, t, 0x1a1610));
+    }
   }
-  return mergeParts(parts);
+  const buttN = Math.floor(len / 4);
+  for (let i = 0; i <= buttN; i++) {
+    const t = -len / 2 + (i / Math.max(1, buttN)) * len;
+    b.slate.push(alongX
+      ? box(0.55, h * 0.8, d + 0.5, t, h * 0.4, 0, WHITE)
+      : box(w + 0.5, h * 0.8, 0.55, 0, h * 0.4, t, WHITE));
+  }
 }
 
-function tower(r: number, h: number, roofed: boolean): THREE.BufferGeometry {
-  const parts = [
-    cyl(r, r * 1.15, h, 10, 0, h / 2, 0, STONE),
-    cyl(r * 1.12, r * 1.12, 0.35, 10, 0, h + 0.17, 0, STONE_DARK),
-  ];
+function tower(b: Buckets, r: number, h: number, roofed: boolean) {
+  b.slate.push(cyl(r, r * 1.15, h, 12, 0, h / 2, 0, WHITE));
+  b.slate.push(cyl(r * 1.12, r * 1.12, 0.35, 12, 0, h + 0.17, 0, WHITE));
   if (roofed) {
-    parts.push(cone(r * 1.25, h * 0.38, 10, 0, h + 0.35 + h * 0.19, 0, ROOF_DARK));
+    b.roof.push(cone(r * 1.25, h * 0.38, 12, 0, h + 0.35 + h * 0.19, 0, ROOF_DARK_TINT));
   } else {
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      parts.push(box(0.5, 0.45, 0.3, Math.cos(a) * r * 1.05, h + 0.55, Math.sin(a) * r * 1.05, STONE, -a));
+      b.slate.push(box(0.5, 0.45, 0.3, Math.cos(a) * r * 1.05, h + 0.55, Math.sin(a) * r * 1.05, WHITE, -a));
     }
   }
-  return mergeParts(parts);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.4;
+    b.dark.push(box(0.08, 0.6, 0.1, Math.cos(a) * r * 1.02, h * 0.6, Math.sin(a) * r * 1.02, 0x1a1610, -a));
+  }
 }
 
-function well(): THREE.BufferGeometry {
-  return mergeParts([
-    cyl(0.55, 0.6, 0.7, 8, 0, 0.35, 0, STONE_DARK),
-    box(0.08, 1.1, 0.08, -0.5, 0.9, 0, BEAM),
-    box(0.08, 1.1, 0.08, 0.5, 0.9, 0, BEAM),
-    gableRoof(1.4, 1.0, 0.5, ROOF).translate(0, 1.45, 0),
-  ]);
+function well(b: Buckets) {
+  b.slate.push(cyl(0.55, 0.6, 0.7, 10, 0, 0.35, 0, WHITE));
+  b.wood.push(box(0.08, 1.1, 0.08, -0.5, 0.9, 0, BEAM));
+  b.wood.push(box(0.08, 1.1, 0.08, 0.5, 0.9, 0, BEAM));
+  b.roof.push(gableRoof(1.4, 1.0, 0.5, WHITE).translate(0, 1.45, 0));
+}
+
+function gatehouse(b: Buckets, z: number, gateW: number) {
+  for (const sx of [-1, 1]) {
+    const tb = newBuckets();
+    tower(tb, 1.0, 4.6, false);
+    (Object.keys(tb) as BucketKey[]).forEach((k) => {
+      for (const g of tb[k]) {
+        g.translate(sx * gateW, 0, z);
+        b[k].push(g);
+      }
+    });
+  }
+  b.slate.push(box(gateW * 2 + 1.6, 1.1, 1.3, 0, 4.0, z, WHITE));
+  b.dark.push(box(gateW * 1.5, 2.6, 0.3, 0, 1.3, z + 0.55, DOOR));
 }
 
 export function buildSettlementViews(settlements: Settlement[], terrain: Terrain): SettlementViews {
   const groups: THREE.Group[] = [];
   const flags: Flag[] = [];
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+
+  const mats = {} as Record<BucketKey, ReturnType<typeof basicPbrMaterial>>;
+  (['slate', 'brick', 'plaster', 'wood', 'roof', 'dark'] as BucketKey[]).forEach((k) => {
+    mats[k] = basicPbrMaterial();
+  });
+  loadWorldSets().then((s) => {
+    mats.slate.apply(s.slate);
+    mats.brick.apply(s.brick);
+    mats.plaster.apply(s.plaster);
+    mats.wood.apply(s.wood);
+    mats.roof.apply(s.roof);
+    mats.dark.apply(s.wood);
+  }).catch(() => {});
 
   for (const s of settlements) {
     const group = new THREE.Group();
     const color = FACTIONS[s.factionId]?.color ?? 0x888888;
-
-    const addGeo = (g: THREE.BufferGeometry, x: number, z: number, ry = 0) => {
-      const mesh = new THREE.Mesh(g, mat);
-      mesh.position.set(x, 0, z);
-      mesh.rotation.y = ry;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      group.add(mesh);
-      return mesh;
-    };
+    const b = newBuckets();
 
     if (s.kind === 'village') {
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + 0.3;
         const r = 3 + (i % 2) * 1.2;
-        addGeo(house(1.9, 1.5 + (i % 3) * 0.25, 1.7, i % 2 === 0, i % 3 === 0 ? ROOF_DARK : ROOF), Math.cos(a) * r, Math.sin(a) * r, a + Math.PI / 2);
+        const hb = newBuckets();
+        house(hb, 1.9, 1.5 + (i % 3) * 0.25, 1.7, i % 2 === 0, i % 3 === 0 ? ROOF_DARK_TINT : WHITE);
+        const rot = a + Math.PI / 2;
+        const px = Math.cos(a) * r;
+        const pz = Math.sin(a) * r;
+        (Object.keys(hb) as BucketKey[]).forEach((k) => {
+          for (const g of hb[k]) {
+            g.rotateY(rot);
+            g.translate(px, 0, pz);
+            b[k].push(g);
+          }
+        });
       }
-      addGeo(well(), 0, 0);
-      addGeo(cyl(0.7, 0.8, 0.9, 8, 0, 0, 0, 0xc9a94f), 4.8, 1.5);
-      addGeo(cyl(0.6, 0.7, 0.8, 8, 0, 0, 0, 0xbfa045), 5.4, 2.6);
+      well(b);
+      b.wood.push(cyl(0.7, 0.8, 0.9, 8, 4.8, 0.45, 1.5, 0xc9a94f));
+      b.wood.push(cyl(0.6, 0.7, 0.8, 8, 5.4, 0.4, 2.6, 0xbfa045));
       const flag = new Flag(color, 1.5, 0.95, s.id * 2.1);
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.6, 5), new THREE.MeshStandardMaterial({ color: BEAM }));
       pole.position.set(-1.5, 1.8, -1.5);
@@ -113,20 +156,30 @@ export function buildSettlementViews(settlements: Settlement[], terrain: Terrain
       flags.push(flag);
     } else if (s.kind === 'castle') {
       const size = 7.5;
-      addGeo(house(4.2, 5, 4.2, false, ROOF_DARK), 0, 0);
-      addGeo(crenellatedWall(size * 2, 2.6, 0.8, STONE), 0, -size);
-      addGeo(crenellatedWall(size * 2, 2.6, 0.8, STONE), 0, size);
-      addGeo(crenellatedWall(0.8, 2.6, size * 2, STONE), -size, 0);
-      addGeo(crenellatedWall(0.8, 2.6, size * 2, STONE), size, 0);
-      for (const [x, z] of [[-size, -size], [size, -size], [-size, size], [size, size]]) {
-        addGeo(tower(1.25, 5.2, true), x, z);
+      house(b, 4.2, 5, 4.2, false, ROOF_DARK_TINT);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        b.brick.push(cyl(0.55, 0.65, 6.2, 10, sx * 2.1, 3.1, sz * 2.1, WHITE));
+        b.roof.push(cone(0.75, 1.5, 10, sx * 2.1, 6.2 + 0.75, sz * 2.1, ROOF_DARK_TINT));
       }
-      addGeo(tower(1.4, 4.2, false), 0, size);
-      addGeo(box(2.2, 2.4, 0.9, 0, 1.2, 0, DOOR), 0, size + 0.1);
+      crenellatedWallAt(b, size * 2, 3.0, 0.8, 0, -size);
+      crenellatedWallAt(b, size * 2, 3.0, 0.8, 0, size);
+      crenellatedWallAt(b, 0.8, 3.0, size * 2, -size, 0);
+      crenellatedWallAt(b, 0.8, 3.0, size * 2, size, 0);
+      for (const [x, z] of [[-size, -size], [size, -size], [-size, size], [size, size]]) {
+        const tb = newBuckets();
+        tower(tb, 1.3, 5.6, true);
+        (Object.keys(tb) as BucketKey[]).forEach((k) => {
+          for (const g of tb[k]) {
+            g.translate(x, 0, z);
+            b[k].push(g);
+          }
+        });
+      }
+      gatehouse(b, size, 1.5);
       const flag = new Flag(color, 1.8, 1.1, s.id * 2.1);
-      flag.mesh.position.set(0.95, 6.6, 0);
+      flag.mesh.position.set(0.95, 7.2, 0);
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 5), new THREE.MeshStandardMaterial({ color: BEAM }));
-      pole.position.set(0, 5.9, 0);
+      pole.position.set(0, 6.5, 0);
       group.add(pole, flag.mesh);
       flags.push(flag);
     } else {
@@ -134,26 +187,42 @@ export function buildSettlementViews(settlements: Settlement[], terrain: Terrain
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2 + 0.2;
         const r = 3.4 + (i % 3) * 1.7;
-        addGeo(house(2 + (i % 2) * 0.5, 1.8 + (i % 4) * 0.35, 1.9, i % 3 !== 0, i % 4 === 0 ? ROOF_DARK : ROOF), Math.cos(a) * r, Math.sin(a) * r, a + Math.PI / 2);
+        const hb = newBuckets();
+        house(hb, 2 + (i % 2) * 0.5, 1.8 + (i % 4) * 0.35, 1.9, i % 3 !== 0, i % 4 === 0 ? ROOF_DARK_TINT : WHITE);
+        const rot = a + Math.PI / 2;
+        const px = Math.cos(a) * r;
+        const pz = Math.sin(a) * r;
+        (Object.keys(hb) as BucketKey[]).forEach((k) => {
+          for (const g of hb[k]) {
+            g.rotateY(rot);
+            g.translate(px, 0, pz);
+            b[k].push(g);
+          }
+        });
       }
-      addGeo(house(4.4, 3.6, 4.4, false, ROOF_DARK), 0, 0);
-      addGeo(crenellatedWall(size * 2, 3, 0.9, STONE), 0, -size);
-      addGeo(crenellatedWall(size * 2, 3, 0.9, STONE), 0, size);
-      addGeo(crenellatedWall(0.9, 3, size * 2, STONE), -size, 0);
-      addGeo(crenellatedWall(0.9, 3, size * 2, STONE), size, 0);
+      house(b, 4.4, 3.6, 4.4, false, ROOF_DARK_TINT);
+      crenellatedWallAt(b, size * 2, 3.2, 0.9, 0, -size);
+      crenellatedWallAt(b, size * 2, 3.2, 0.9, 0, size);
+      crenellatedWallAt(b, 0.9, 3.2, size * 2, -size, 0);
+      crenellatedWallAt(b, 0.9, 3.2, size * 2, size, 0);
       for (const [x, z] of [[-size, -size], [size, -size], [-size, size], [size, size]]) {
-        addGeo(tower(1.35, 5.8, true), x, z);
+        const tb = newBuckets();
+        tower(tb, 1.35, 5.8, true);
+        (Object.keys(tb) as BucketKey[]).forEach((k) => {
+          for (const g of tb[k]) {
+            g.translate(x, 0, z);
+            b[k].push(g);
+          }
+        });
       }
-      addGeo(tower(1.5, 4.6, false), 0, size);
-      addGeo(box(2.4, 2.6, 0.95, 0, 1.3, 0, DOOR), 0, size + 0.1);
+      gatehouse(b, size, 1.6);
       for (let i = 0; i < 3; i++) {
-        addGeo(mergeParts([
-          box(1.6, 0.9, 1.2, 0, 0.45, 0, WOOD),
-          box(1.9, 0.08, 1.5, 0, 1.5, 0, i === 0 ? 0xa83a3a : i === 1 ? 0x3a6ea5 : 0xc9a227),
-          box(0.07, 0.6, 0.07, -0.8, 1.2, -0.6, BEAM),
-          box(0.07, 0.6, 0.07, 0.8, 1.2, -0.6, BEAM),
-        ]), 5.5 - i * 2.2, 5.8);
+        b.wood.push(box(1.6, 0.9, 1.2, 5.5 - i * 2.2, 0.45, 5.8, BEAM));
+        b.roof.push(box(1.9, 0.08, 1.5, 5.5 - i * 2.2, 1.5, 5.8, i === 0 ? 0xa83a3a : i === 1 ? 0x3a6ea5 : 0xc9a227));
+        b.wood.push(box(0.07, 0.6, 0.07, 5.5 - i * 2.2 - 0.8, 1.2, 5.2, BEAM));
+        b.wood.push(box(0.07, 0.6, 0.07, 5.5 - i * 2.2 + 0.8, 1.2, 5.2, BEAM));
       }
+      well(b);
       const flag = new Flag(color, 2, 1.2, s.id * 2.1);
       flag.mesh.position.set(1.05, 5.4, 0);
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 5), new THREE.MeshStandardMaterial({ color: BEAM }));
@@ -162,10 +231,36 @@ export function buildSettlementViews(settlements: Settlement[], terrain: Terrain
       flags.push(flag);
     }
 
+    (Object.keys(b) as BucketKey[]).forEach((k) => {
+      if (!b[k].length) return;
+      const g = mergeParts(b[k]);
+      g.computeBoundingBox();
+      const bb = g.boundingBox!;
+      const dim = Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z);
+      const uv = g.attributes.uv as THREE.BufferAttribute;
+      const f = Math.max(0.5, dim * 0.35);
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * f, uv.getY(i) * f);
+      const mesh = new THREE.Mesh(g, mats[k].material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    });
+
     const sc = worldToScene(s.pos.x, s.pos.y);
     group.position.set(sc.x, terrain.worldHeight(s.pos.x, s.pos.y), sc.z);
     groups.push(group);
   }
 
   return { groups, flags };
+}
+
+function crenellatedWallAt(b: Buckets, w: number, h: number, d: number, x: number, z: number) {
+  const wb = newBuckets();
+  crenellatedWall(wb, w, h, d);
+  (Object.keys(wb) as BucketKey[]).forEach((k) => {
+    for (const g of wb[k]) {
+      g.translate(x, 0, z);
+      b[k].push(g);
+    }
+  });
 }

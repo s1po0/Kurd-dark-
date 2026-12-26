@@ -470,7 +470,7 @@ function frame(now: number): void {
   }
 
   world.tickRealSeconds(dt);
-  terrainView.update(t);
+  terrainView.update(t, strategyCam.camera.position);
   for (const f of settlementViews.flags) f.update(t);
   partyView.update(world, world.interpolation, hud.selectedParty, world.visionRange(), t);
   const cs = worldToScene(strategyCam.target.x, strategyCam.target.y);
@@ -489,6 +489,7 @@ requestAnimationFrame(frame);
     return world;
   },
   settings,
+  setQuality: applyQuality,
   get fps() {
     return Math.round(settings.fps);
   },
