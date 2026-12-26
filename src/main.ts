@@ -7,6 +7,9 @@ import { buildSettlementViews } from './view/settlementView';
 import { PartyView } from './view/partyView';
 import { StrategyCamera } from './view/camera';
 import { createSky } from './view/sky';
+import { PostFX } from './view/postfx';
+import { DayNight } from './view/dayNight';
+import { IntroPanel } from './ui/intro';
 import { Hud } from './ui/hud';
 import { WORLD_SIZE } from './campaign/terrain';
 import { partySize } from './battle/autoResolve';
@@ -33,11 +36,16 @@ initLang();
 
 let world = new CampaignWorld(1071);
 let appearance: CharacterAppearance = { ...DEFAULT_APPEARANCE };
-const { renderer, scene, sun } = createScene(app);
+const bundle = createScene(app);
+const { renderer, scene, sun } = bundle;
 const strategyCam = new StrategyCamera(appEl.clientWidth / appEl.clientHeight);
 
-const sunDir = new THREE.Vector3(0.5, 0.8, 0.3).normalize();
-scene.add(createSky(sunDir));
+const sky = createSky();
+scene.add(sky);
+const dayNight = new DayNight(bundle, sky);
+const postfx = new PostFX(renderer, scene, strategyCam.camera);
+if (window.matchMedia('(pointer: coarse)').matches) settings.quality = 'medium';
+applyQuality(settings.quality);
 
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 let terrainView = buildTerrainView(world.terrain, world.seed, world.settlements);
@@ -56,6 +64,8 @@ let battleView: BattleView | null = null;
 let battleHud: BattleHud | null = null;
 let battleEnemyId = -1;
 let battleSpeed = 1;
+let battleMinutes = 480;
+let tutorialBattle = false;
 let battleAcc = 0;
 let endShown = false;
 let prevSpeed = 1;
@@ -148,7 +158,8 @@ function applyQuality(q: Quality): void {
       sun.shadow.map = null;
     }
   }
-  scene.fog = new THREE.Fog(0xcfc4a8, 110, q === 'low' ? 260 : 430);
+  (scene.fog as THREE.Fog).far = q === 'low' ? 260 : 430;
+  postfx.setQuality(q, appEl.clientWidth, appEl.clientHeight);
   renderer.setSize(appEl.clientWidth, appEl.clientHeight);
 }
 
@@ -161,6 +172,7 @@ const menu = new MainMenu(
     world.player.name = name;
     world.clock.speed = 1;
     menu.hide();
+    new IntroPanel(() => startTutorial(), () => {});
   },
   onLoad: (d: SaveData) => {
     appearance = d.appearance ?? { ...DEFAULT_APPEARANCE };
@@ -181,12 +193,23 @@ world.clock.speed = 0;
 
 const FORMATIONS: Formation[] = ['line', 'shieldwall', 'loose', 'circle'];
 
+function startTutorial(): void {
+  const bandit = world.parties.find((p) => p.kind === 'bandit');
+  if (!bandit) return;
+  bandit.pos = { x: player.pos.x + 6, y: player.pos.y };
+  bandit.prevPos = { ...bandit.pos };
+  bandit.encounterCooldown = 0;
+  tutorialBattle = true;
+  startBattle(bandit.id);
+}
+
 function startBattle(enemyId: number): void {
   const enemy = world.partyById(enemyId);
   if (!enemy || mode === 'battle') return;
   world.pendingEncounter = null;
   hud.hideEncounter();
   prevSpeed = world.clock.speed || 1;
+  battleMinutes = world.clock.totalMinutes;
   world.clock.speed = 0;
 
   const mid = { x: (player.pos.x + enemy.pos.x) / 2, y: (player.pos.y + enemy.pos.y) / 2 };
@@ -234,7 +257,7 @@ function startBattle(enemyId: number): void {
     onBlock: (down) => {
       if (battleSim) battleSim.playerInput.block = down;
     },
-  });
+  }, tutorialBattle);
   hudEl.style.display = 'none';
   mode = 'battle';
   battleSpeed = 1;
@@ -256,6 +279,10 @@ function exitBattle(): void {
   for (const g of campaignGroups) scene.add(g);
   hudEl.style.display = '';
   mode = 'campaign';
+  if (tutorialBattle) {
+    tutorialBattle = false;
+    world.addLog('Your story begins. Rebuild your house: recruit 5 men and amass 100 gold.');
+  }
   world.clock.speed = prevSpeed;
   strategyCam.distance = 48;
   strategyCam.flip = false;
@@ -426,14 +453,27 @@ window.addEventListener('keyup', (e) => keys.delete(e.code));
 
 window.addEventListener('resize', () => {
   strategyCam.setAspect(appEl.clientWidth / appEl.clientHeight);
+  postfx.setSize(appEl.clientWidth, appEl.clientHeight);
 });
 
 let last = performance.now();
+let govT = 0;
+let lastLabels = 0;
 function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   const t = now / 1000;
   if (dt > 0) settings.fps = settings.fps * 0.92 + (1 / dt) * 0.08;
+  govT += dt;
+  if (govT > 2.5) {
+    govT = 0;
+    const pr = renderer.getPixelRatio();
+    if (settings.fps < 26 && pr > 1) {
+      renderer.setPixelRatio(Math.max(1, pr - 0.25));
+      renderer.setSize(appEl.clientWidth, appEl.clientHeight);
+      postfx.setQuality(settings.quality, appEl.clientWidth, appEl.clientHeight);
+    }
+  }
 
   if (mode === 'battle' && battleSim && battleView && battleHud) {
     battleAcc += dt * battleSpeed;
@@ -473,27 +513,26 @@ function frame(now: number): void {
       }
     }
     const cs = worldToScene(strategyCam.target.x, strategyCam.target.y);
-    sun.position.set(cs.x + 70, 110, cs.z + 35);
-    sun.target.position.set(cs.x, 0, cs.z);
-    sun.target.updateMatrixWorld();
-    renderer.render(scene, strategyCam.camera);
+    dayNight.update(battleMinutes, cs.x, cs.z);
+    postfx.render();
     requestAnimationFrame(frame);
     return;
   }
 
   world.tickRealSeconds(dt);
-  terrainView.update(t, strategyCam.camera.position);
+  terrainView.update(t, strategyCam.camera.position, dayNight.day);
   for (const f of settlementViews.flags) f.update(t);
   partyView.update(world, world.interpolation, hud.selectedParty, world.visionRange(), t);
   strategyCam.groundY = world.terrain.worldHeight(strategyCam.target.x, strategyCam.target.y);
   strategyCam.apply();
   const cs = worldToScene(strategyCam.target.x, strategyCam.target.y);
-  sun.position.set(cs.x + 70, 110, cs.z + 35);
-  sun.target.position.set(cs.x, 0, cs.z);
-  sun.target.updateMatrixWorld();
-  hud.updateLabels(strategyCam.camera, appEl.clientWidth, appEl.clientHeight);
+  dayNight.update(world.clock.totalMinutes, cs.x, cs.z);
+  if (now - lastLabels > 100) {
+    lastLabels = now;
+    hud.updateLabels(strategyCam.camera, appEl.clientWidth, appEl.clientHeight);
+  }
   hud.updateStats(now);
-  renderer.render(scene, strategyCam.camera);
+  postfx.render();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -507,6 +546,9 @@ requestAnimationFrame(frame);
   get fps() {
     return Math.round(settings.fps);
   },
+  get pr() {
+    return renderer.getPixelRatio();
+  },
   openTrade: (id: number) => openTrade(id),
   openParley: (id: number) => openParley(id),
   selectSettlement: (id: number) => {
@@ -518,6 +560,9 @@ requestAnimationFrame(frame);
     hud.selectedParty = id;
     hud.selectedSettlement = null;
     hud.updatePanel();
+  },
+  setTime: (m: number) => {
+    world.clock.totalMinutes = m;
   },
   setCamDistance: (d: number) => {
     strategyCam.distance = d;
