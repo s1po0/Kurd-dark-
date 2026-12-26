@@ -6,7 +6,7 @@ const browser = await chromium.launch({
   headless: true,
   args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader', '--disable-gpu-sandbox'],
 });
-const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const page = await browser.newPage({ viewport: { width: 1000, height: 620 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
 page.on('console', (m) => {
@@ -15,10 +15,11 @@ page.on('console', (m) => {
 
 await page.goto(url, { waitUntil: 'load', timeout: 60000 });
 await sleep(5000);
-await page.screenshot({ path: 'shot-live-menu.png' });
+await page.screenshot({ path: 'shot-live-menu.png', timeout: 90000 });
+await page.evaluate(() => window.__kurd.setQuality('low'));
 await page.click('text=✦ New Game');
 await sleep(2500);
-await page.screenshot({ path: 'shot-live-campaign.png' });
+await page.screenshot({ path: 'shot-live-campaign.png', timeout: 90000 });
 
 const hud = await page.textContent('#topbar');
 console.log('LIVE HUD:', hud.replace(/\s+/g, ' ').trim());
