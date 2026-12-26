@@ -52,6 +52,7 @@ export interface Party {
   pathIndex: number;
   troops: TroopStack[];
   prisoners: TroopStack[];
+  inventory: Record<string, number>;
   gold: number;
   morale: number;
   leaderName: string;
@@ -72,6 +73,7 @@ export interface Settlement {
   factionId: number;
   prosperity: number;
   food: number;
+  stocks: Record<string, number>;
   garrison: TroopStack[];
   recruitPool: TroopStack[];
   boundTo: number | null;
@@ -102,6 +104,7 @@ export interface PlayerState {
   attributes: { vigor: number; control: number; riding: number; charm: number };
   skills: { leadership: number; scouting: number; trade: number; tactics: number; medicine: number };
   skillXp: Record<string, number>;
+  inventory: Record<string, number>;
   partyId: number;
   factionId: number;
 }
