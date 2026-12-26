@@ -7,7 +7,7 @@ import { Rng } from '../core/rng';
 import { settings } from '../core/settings';
 import { mergeParts, cyl, cone, ico } from './geometry';
 import { createWater } from './water';
-import { basicPbrMaterial, loadWorldSets, pbrDebug, splatTerrainMaterial } from './pbr';
+import { loadWorldSets, pbrDebug, splatTerrainMaterial } from './pbr';
 import { buildGrass } from './grass';
 
 const RES = 257;
