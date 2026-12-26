@@ -9,6 +9,7 @@ import { worldToScene } from '../view/terrainMesh';
 export interface HudCallbacks {
   onSpeed: (speed: number) => void;
   onFight: () => void;
+  onBattle: () => void;
   onFlee: () => void;
 }
 
@@ -52,9 +53,10 @@ export class Hud {
         <div style="background:#241c12;border:1px solid #7a5a30;border-radius:10px;padding:18px 22px;max-width:340px;text-align:center">
           <div id="modal-title" style="font-size:16px;color:#ffd76a;margin-bottom:8px"></div>
           <div id="modal-body" style="font-size:13px;margin-bottom:14px"></div>
-          <div style="display:flex;gap:10px;justify-content:center">
-            <button id="btn-fight" style="padding:8px 18px;background:#8a2f2f;color:#fff;border:none;border-radius:6px;font-size:14px">⚔ Fight</button>
-            <button id="btn-flee" style="padding:8px 18px;background:#4a4a3a;color:#fff;border:none;border-radius:6px;font-size:14px">🏃 Flee</button>
+          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+            <button id="btn-battle" style="padding:8px 16px;background:#8a2f2f;color:#fff;border:none;border-radius:6px;font-size:14px">⚔ Battle!</button>
+            <button id="btn-fight" style="padding:8px 14px;background:#4a3a5a;color:#fff;border:none;border-radius:6px;font-size:13px">⚡ Auto</button>
+            <button id="btn-flee" style="padding:8px 14px;background:#4a4a3a;color:#fff;border:none;border-radius:6px;font-size:13px">🏃 Flee</button>
           </div>
         </div>
       </div>`;
@@ -75,6 +77,7 @@ export class Hud {
       speeds.appendChild(btn);
     }
     this.root.querySelector('#btn-fight')!.addEventListener('click', () => this.cb.onFight());
+    this.root.querySelector('#btn-battle')!.addEventListener('click', () => this.cb.onBattle());
     this.root.querySelector('#btn-flee')!.addEventListener('click', () => this.cb.onFlee());
 
     for (const s of this.world.settlements) {

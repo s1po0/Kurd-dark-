@@ -56,6 +56,24 @@ try {
   await sleep(1500);
   await page.screenshot({ path: 'shot-closeup.png' });
 
+  await page.evaluate(() => window.__kurd.startBattle());
+  await sleep(2500);
+  await page.screenshot({ path: 'shot-battle.png' });
+  await page.keyboard.press('q');
+  await sleep(22000);
+  await page.screenshot({ path: 'shot-battle2.png' });
+  const battleHud = await page.textContent('#bh-time').catch(() => 'no battle hud');
+  console.log('battle time:', battleHud);
+  await page.click('#bh-auto');
+  await sleep(1500);
+  await page.screenshot({ path: 'shot-battle-end.png' });
+  const endTitle = await page.textContent('#bh-endtitle').catch(() => 'no end screen');
+  console.log('battle end:', endTitle);
+  await page.click('#bh-continue');
+  await sleep(1500);
+  const backHud = await page.textContent('#topbar').catch(() => 'no campaign hud');
+  console.log('back to campaign:', backHud.replace(/\s+/g, ' ').trim());
+
   const canvasInfo = await page.evaluate(() => {
     const c = document.querySelector('canvas');
     if (!c) return null;

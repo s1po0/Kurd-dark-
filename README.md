@@ -15,14 +15,20 @@ npm run smoke      # headless simulation test (no browser needed)
 
 Deploy: GitHub Pages (M8). Android: TWA wrapper (M8).
 
+## Controls
+
+**Campaign:** tap map = move · tap party/settlement = info · drag = pan · wheel/pinch = zoom · Space = pause · 1/2/4 = speed
+**Battle:** WASD/arrows or touch stick = move lord · LMB/Hit = attack · RMB/Block = block · 1/2/3 = group · Q charge · E hold · R advance · F follow · T retreat · G formation · Space pause
+
 ## Milestone Status
 
 | Milestone | Description | Status | Commit |
 |---|---|---|---|
 | — | GDD + kickoff docs | ✅ done | 736396a |
 | M0 | Architecture & scaffold | ✅ done | 196dd23 |
-| M1 | Campaign map (3D terrain, parties, clock, camera) | ✅ done | (this commit) |
-| M2 | Battle core (units, orders, morale, rout) | ⬜ planned | — |
+| M1 | Campaign map (3D terrain, parties, clock, camera) | ✅ done | 4d3707d |
+| M1v | Visual quality pass (humanoid soldiers, detailed buildings, shader water/sky) | ✅ done | 722e1a4 |
+| M2 | Battle core (units, orders, morale, rout) | ✅ done | (this commit) |
 | M3 | Settlements & economy | ⬜ planned | — |
 | M4 | Troops & recruitment | ⬜ planned | — |
 | M5 | Lords & diplomacy | ⬜ planned | — |

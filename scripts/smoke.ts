@@ -3,6 +3,8 @@ import { Rng } from '../src/core/rng';
 import { Terrain } from '../src/campaign/terrain';
 import { Biome } from '../src/core/types';
 import { autoResolve, partySize } from '../src/battle/autoResolve';
+import { BattleSim, type BattleForce } from '../src/battle/battleSim';
+import { applyBattleResult } from '../src/battle/aftermath';
 import type { Party } from '../src/core/types';
 
 let failures = 0;
@@ -15,7 +17,7 @@ function check(name: string, cond: boolean): void {
   }
 }
 
-console.log('smoke: KurdCastle M1');
+console.log('smoke: KurdCastle M2');
 
 const rng = new Rng(42);
 const a = [rng.next(), rng.next(), rng.next()];
@@ -104,6 +106,72 @@ function fakeParty(id: number): Party {
 const r1 = autoResolve(fakeParty(1), fakeParty(2), new Rng(7));
 const r2 = autoResolve(fakeParty(1), fakeParty(2), new Rng(7));
 check('auto-resolve deterministic', JSON.stringify(r1) === JSON.stringify(r2));
+
+function forceFrom(p: Party, isPlayer: boolean): BattleForce {
+  return {
+    name: p.name,
+    color: 0x9a3b3b,
+    troops: p.troops.map((s) => ({ ...s })),
+    leaderName: p.leaderName,
+    tactics: 0,
+    leadership: 1,
+    isPlayer,
+  };
+}
+
+const wb = new CampaignWorld(1071);
+const banditB = wb.parties.find((p) => p.kind === 'bandit')!;
+const fa = forceFrom(wb.playerParty, true);
+const fb = forceFrom(banditB, false);
+
+function runBattle(seed: number, ticks: number): { sim: BattleSim; sawRout: boolean } {
+  const sim = new BattleSim(seed, fa, fb, Biome.Plains);
+  sim.setOrder(0, 'inf', 'charge');
+  sim.setOrder(0, 'arch', 'charge');
+  sim.setOrder(0, 'cav', 'charge');
+  let sawRout = false;
+  for (let i = 0; i < ticks && sim.status === 'running'; i++) {
+    sim.tick();
+    if (!sawRout && sim.units.some((u) => u.state === 'rout')) sawRout = true;
+  }
+  return { sim, sawRout };
+}
+
+const run1 = runBattle(99, 6000);
+const run2 = runBattle(99, 6000);
+check('real-time battle resolves', run1.sim.status === 'ended');
+check('battle deterministic', JSON.stringify(run1.sim.getResult()) === JSON.stringify(run2.sim.getResult()));
+check('morale rout mechanics fire', run1.sawRout);
+const resB = run1.sim.getResult()!;
+const initA = fa.troops.reduce((a, s) => a + s.count, 0);
+const initB = fb.troops.reduce((a, s) => a + s.count, 0);
+const survA = resB.survivors[0].reduce((a, s) => a + s.count, 0);
+const survB = resB.survivors[1].reduce((a, s) => a + s.count, 0);
+check('survivors + losses = initial', survA + resB.losses[0] === initA && survB + resB.losses[1] === initB);
+check('winner has survivors', (resB.winner === 0 ? survA : survB) > 0);
+
+const simP = new BattleSim(5, fa, fb, Biome.Plains);
+const pu = simP.units[simP.playerUnitId];
+const px0 = pu.x;
+const pz0 = pu.z;
+simP.playerInput.mx = 1;
+simP.playerInput.mz = 0;
+for (let i = 0; i < 20; i++) simP.tick();
+check('player direct control moves unit', Math.abs(pu.x - px0) > 1 || Math.abs(pu.z - pz0) > 1);
+
+const wa = new CampaignWorld(1071);
+const ea = wa.parties.find((p) => p.kind === 'bandit')!;
+const simA = new BattleSim(99, forceFrom(wa.playerParty, true), forceFrom(ea, false), Biome.Plains);
+for (const g of ['inf', 'arch', 'cav'] as const) simA.setOrder(0, g, 'charge');
+let nA = 0;
+while (simA.status === 'running' && nA++ < 6000) simA.tick();
+const resA = simA.getResult()!;
+const goldBefore = wa.player.gold;
+const sum = applyBattleResult(wa, ea, resA);
+const survAfter = resA.survivors[0].reduce((a, s) => a + s.count, 0);
+check('aftermath applies survivors to party', partySize(wa.playerParty) === survAfter);
+check('aftermath summary consistent', sum.playerLosses === resA.losses[0] && sum.enemyLosses === resA.losses[1]);
+check('aftermath gold/renown move correctly', sum.playerWon ? wa.player.gold > goldBefore && wa.player.renown > 0 : wa.player.renown === 0);
 
 if (failures > 0) {
   console.error(`smoke: ${failures} failure(s)`);
