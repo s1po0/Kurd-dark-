@@ -11,6 +11,7 @@ export interface HudCallbacks {
   onFight: () => void;
   onBattle: () => void;
   onFlee: () => void;
+  onTrade: (settlementId: number) => void;
 }
 
 export class Hud {
@@ -79,6 +80,11 @@ export class Hud {
     this.root.querySelector('#btn-fight')!.addEventListener('click', () => this.cb.onFight());
     this.root.querySelector('#btn-battle')!.addEventListener('click', () => this.cb.onBattle());
     this.root.querySelector('#btn-flee')!.addEventListener('click', () => this.cb.onFlee());
+    this.panelEl.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).id === 'btn-trade' && this.selectedSettlement !== null) {
+        this.cb.onTrade(this.selectedSettlement);
+      }
+    });
 
     for (const s of this.world.settlements) {
       const el = document.createElement('div');
@@ -204,7 +210,8 @@ export class Hud {
         Prosperity: ${Math.round(s.prosperity)} · Food: ${Math.round(s.food)}<br>
         Garrison: ${garrison}<br>
         Produces: ${s.produces}<br>
-        Recruits: <span style="font-size:12px">${recruits}</span>`;
+        Recruits: <span style="font-size:12px">${recruits}</span><br>
+        <button id="btn-trade" style="margin-top:6px;padding:5px 14px;background:#3a4a2f;color:#e8dcc8;border:1px solid #5a6a30;border-radius:5px">⚖ Trade</button>`;
       this.panelEl.style.display = 'block';
     } else {
       this.panelEl.style.display = 'none';
