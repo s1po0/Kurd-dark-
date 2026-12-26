@@ -13,6 +13,7 @@ export interface HudCallbacks {
   onBattle: () => void;
   onFlee: () => void;
   onTrade: (settlementId: number) => void;
+  onParley: (lordId: number) => void;
 }
 
 export class Hud {
@@ -28,6 +29,7 @@ export class Hud {
   private partyLabels = new Map<number, HTMLElement>();
   private lastStats = 0;
   private lastPanelHtml = '';
+  private pendingParleyId = -1;
   selectedParty: number | null = null;
   selectedSettlement: number | null = null;
 
@@ -58,6 +60,7 @@ export class Hud {
           <div id="modal-body" style="font-size:13px;margin-bottom:14px"></div>
           <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
             <button id="btn-battle" style="padding:8px 16px;background:#8a2f2f;color:#fff;border:none;border-radius:6px;font-size:14px">⚔ Battle!</button>
+            <button id="btn-parley" style="padding:8px 14px;background:#3a4a5a;color:#fff;border:none;border-radius:6px;font-size:13px;display:none">🗣 Parley</button>
             <button id="btn-fight" style="padding:8px 14px;background:#4a3a5a;color:#fff;border:none;border-radius:6px;font-size:13px">⚡ Auto</button>
             <button id="btn-flee" style="padding:8px 14px;background:#4a4a3a;color:#fff;border:none;border-radius:6px;font-size:13px">🏃 Flee</button>
           </div>
@@ -82,6 +85,10 @@ export class Hud {
     this.root.querySelector('#btn-fight')!.addEventListener('click', () => this.cb.onFight());
     this.root.querySelector('#btn-battle')!.addEventListener('click', () => this.cb.onBattle());
     this.root.querySelector('#btn-flee')!.addEventListener('click', () => this.cb.onFlee());
+    this.root.querySelector('#btn-parley')!.addEventListener('click', () => {
+      const enemy = this.world.parties.find((p) => p.id === this.pendingParleyId);
+      if (enemy) this.cb.onParley(enemy.id);
+    });
     this.panelEl.addEventListener('click', (e) => {
       const id = (e.target as HTMLElement).id;
       if (id === 'btn-trade' && this.selectedSettlement !== null) {
@@ -186,6 +193,8 @@ export class Hud {
 
   showEncounter(enemy: Party): void {
     const player = this.world.playerParty;
+    this.pendingParleyId = enemy.id;
+    (this.modalEl.querySelector('#btn-parley') as HTMLElement).style.display = enemy.kind === 'lord' ? '' : 'none';
     const pp = partyPower(player, this.world.player.skills.tactics);
     const ep = partyPower(enemy);
     const odds = Math.round((pp / (pp + ep || 1)) * 100);
