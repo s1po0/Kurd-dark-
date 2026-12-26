@@ -52,6 +52,7 @@ export interface Party {
   pathIndex: number;
   troops: TroopStack[];
   prisoners: TroopStack[];
+  wounded: TroopStack[];
   inventory: Record<string, number>;
   gold: number;
   morale: number;
@@ -105,6 +106,7 @@ export interface PlayerState {
   skills: { leadership: number; scouting: number; trade: number; tactics: number; medicine: number };
   skillXp: Record<string, number>;
   inventory: Record<string, number>;
+  lastVictoryDay: number;
   partyId: number;
   factionId: number;
 }

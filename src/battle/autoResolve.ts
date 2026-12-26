@@ -47,6 +47,8 @@ export function autoResolve(a: Party, b: Party, rng: Rng, tacticsA = 0, tacticsB
 
   const winnerLosses = applyLosses(winner, rng.range(0.1, 0.35), rng);
   const loserLosses = applyLosses(loser, rng.range(0.4, 0.8), rng);
+  for (const s of winner.troops) s.xp += 30;
+  for (const s of loser.troops) s.xp += 10;
 
   let wageSum = 0;
   for (const s of loser.troops) wageSum += troop(s.troopId).wage * s.count;

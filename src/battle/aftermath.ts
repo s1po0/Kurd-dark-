@@ -2,6 +2,7 @@ import type { CampaignWorld } from '../campaign/world';
 import type { Party } from '../core/types';
 import type { BattleResult, BattleForce } from './battleSim';
 import { troop } from '../../data/troops';
+import { grantBattleXp } from '../troops/party';
 
 export function forceFromParty(p: Party, color: number, isPlayer: boolean, tactics = 0, leadership = 1): BattleForce {
   return {
@@ -30,6 +31,14 @@ export function applyBattleResult(world: CampaignWorld, enemy: Party, result: Ba
 
   player.troops = result.survivors[0];
   enemy.troops = result.survivors[1];
+  grantBattleXp(world, result.kills[0], playerWon);
+  const woundedCount = Math.floor(result.losses[0] * 0.3);
+  if (woundedCount > 0) {
+    const tid = player.troops[0]?.troopId ?? 'tribal_recruit';
+    const existing = player.wounded.find((s) => s.troopId === tid);
+    if (existing) existing.count += woundedCount;
+    else player.wounded.push({ troopId: tid, count: woundedCount, xp: 0 });
+  }
 
   let wageSum = 0;
   for (const s of enemy.troops) wageSum += troop(s.troopId).wage * s.count;
@@ -49,6 +58,7 @@ export function applyBattleResult(world: CampaignWorld, enemy: Party, result: Ba
     world.player.gold += loot;
     world.player.renown += renown;
     player.morale = Math.min(100, player.morale + 4);
+    world.player.lastVictoryDay = world.clock.dayIndex;
     world.addLog(`Victory over ${enemy.name}! Loot ${loot} gold, +${renown} renown, ${prisoners} prisoners. You lost ${result.losses[0]}.`);
     if (enemy.troops.length === 0) world.destroyParty(enemy.id);
     else {
