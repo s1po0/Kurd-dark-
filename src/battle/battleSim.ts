@@ -58,6 +58,7 @@ export interface BattleResult {
   winner: 0 | 1;
   survivors: [TroopStack[], TroopStack[]];
   losses: [number, number];
+  kills: [Record<string, number>, Record<string, number>];
   playerKills: number;
 }
 
@@ -476,17 +477,19 @@ export class BattleSim {
     this.status = 'ended';
     const survivors: [TroopStack[], TroopStack[]] = [[], []];
     const losses: [number, number] = [0, 0];
+    const kills: [Record<string, number>, Record<string, number>] = [{}, {}];
     for (const side of [0, 1] as const) {
       const map = new Map<string, number>();
       for (const u of this.units) {
         if (u.side !== side) continue;
+        if (u.kills > 0) kills[side][u.troopId] = (kills[side][u.troopId] ?? 0) + u.kills;
         if (u.state === 'fight') map.set(u.troopId, (map.get(u.troopId) ?? 0) + 1);
         else losses[side]++;
       }
       for (const [tid, count] of map) survivors[side].push({ troopId: tid, count, xp: 0 });
     }
     const pk = this.playerUnitId >= 0 ? this.units[this.playerUnitId].kills : 0;
-    this.result = { winner, survivors, losses, playerKills: pk };
+    this.result = { winner, survivors, losses, kills, playerKills: pk };
   }
 
   getResult(): BattleResult | null {
