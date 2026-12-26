@@ -18,8 +18,15 @@ jobs:
           java-version: 17
       - uses: android-actions/setup-android@v3
         with:
-          # The legacy 'tools' package was removed from the SDK repository; install only what Gradle needs.
-          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+          # The legacy 'tools' package was removed from the SDK repository; install what Gradle and Bubblewrap need.
+          packages: 'platform-tools platforms;android-36 build-tools;36.1.0'
+      - name: Satisfy Bubblewrap legacy SDK layout (expects $SDK/bin or $SDK/tools)
+        run: |
+          mkdir -p "$ANDROID_SDK_ROOT/bin"
+          for sm in "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager; do
+            ln -sf "$sm" "$ANDROID_SDK_ROOT/bin/sdkmanager"
+            break
+          done
       - run: npm install --no-audit --no-fund
       - run: npm install -g @bubblewrap/cli
       - run: npx playwright install chromium-headless-shell
@@ -41,11 +48,10 @@ jobs:
         run: |
           python3 -m http.server 8080 --directory dist &
           sleep 1
-          sed -i 's#https://s1po0.github.io/Kurd-dark-/#http://127.0.0.1:8080/#g' twa-manifest.json
+          # Only icon URLs go local; webManifestUrl/fullScopeUrl stay production (embedded in the APK).
+          sed -i '/IconUrl/s#https://s1po0.github.io/Kurd-dark-/#http://127.0.0.1:8080/#g' twa-manifest.json
       - name: Generate Android project from twa-manifest
         run: bubblewrap update --skipVersionUpgrade
-      - name: Restore production URLs in manifest
-        run: cp android/twa-manifest.json twa-manifest.json
       - name: Build APK and AppBundle
         env:
           BUBBLEWRAP_KEYSTORE_PASSWORD: android
