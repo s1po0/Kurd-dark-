@@ -6,6 +6,9 @@ export interface SceneBundle {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   sun: THREE.DirectionalLight;
+  moon: THREE.DirectionalLight;
+  hemi: THREE.HemisphereLight;
+  ambient: THREE.AmbientLight;
   resize: () => void;
   dispose: () => void;
 }
@@ -39,7 +42,12 @@ export function createScene(container: HTMLElement): SceneBundle {
   sun.shadow.bias = -0.0005;
   scene.add(sun);
   scene.add(sun.target);
-  scene.add(new THREE.AmbientLight(0xbfd4e8, 0.22));
+  const moon = new THREE.DirectionalLight(0x9db8dd, 0);
+  moon.castShadow = false;
+  scene.add(moon);
+  scene.add(moon.target);
+  const ambient = new THREE.AmbientLight(0xbfd4e8, 0.22);
+  scene.add(ambient);
   const hemi = new THREE.HemisphereLight(0xcfe4f5, 0x6b5a42, 0.3);
   scene.add(hemi);
 
@@ -59,7 +67,6 @@ export function createScene(container: HTMLElement): SceneBundle {
   const envScene = new THREE.Scene();
   envScene.add(sky);
   scene.environment = pmrem.fromScene(envScene).texture;
-  scene.add(sky);
   pmrem.dispose();
 
   const resize = () => {
@@ -77,5 +84,5 @@ export function createScene(container: HTMLElement): SceneBundle {
     renderer.domElement.remove();
   };
 
-  return { renderer, scene, camera, sun, resize, dispose };
+  return { renderer, scene, camera, sun, moon, hemi, ambient, resize, dispose };
 }

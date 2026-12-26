@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WORLD_SIZE, WATER_LEVEL, HEIGHT_SCALE } from '../campaign/terrain';
 
-export function createWater(): { mesh: THREE.Mesh; update: (t: number) => void } {
+export function createWater(): { mesh: THREE.Mesh; update: (t: number, day?: number) => void } {
   const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 96, 96);
   geo.rotateX(-Math.PI / 2);
 
@@ -12,6 +12,7 @@ export function createWater(): { mesh: THREE.Mesh; update: (t: number) => void }
       uSun: { value: new THREE.Vector3(0.5, 0.8, 0.3).normalize() },
       uDeep: { value: new THREE.Color(0x1d4a6e) },
       uShallow: { value: new THREE.Color(0x3f7fa8) },
+      uDay: { value: 1 },
     },
   ]);
 
@@ -41,6 +42,7 @@ export function createWater(): { mesh: THREE.Mesh; update: (t: number) => void }
       uniform vec3 uSun;
       uniform vec3 uDeep;
       uniform vec3 uShallow;
+      uniform float uDay;
       varying vec3 vWorld;
       void main() {
         float nx = cos(vWorld.x * 0.35 + uTime * 1.2) * 0.021
@@ -51,10 +53,13 @@ export function createWater(): { mesh: THREE.Mesh; update: (t: number) => void }
         vec3 viewDir = normalize(cameraPosition - vWorld);
         float fres = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
         vec3 col = mix(uDeep, uShallow, 0.4 + 0.25 * n.x);
-        col = mix(col, vec3(0.74, 0.82, 0.88), fres * 0.5);
+        vec3 skyRef = mix(vec3(0.05, 0.08, 0.12), vec3(0.74, 0.82, 0.88), uDay);
+        col = mix(col, skyRef, fres * 0.5);
         vec3 h = normalize(uSun + viewDir);
         float spec = pow(max(dot(n, h), 0.0), 90.0);
-        col += vec3(1.0, 0.95, 0.8) * spec * 1.1;
+        col += vec3(1.0, 0.95, 0.8) * spec * 1.1 * uDay;
+        col *= 0.1 + 0.9 * uDay;
+        col += vec3(0.02, 0.04, 0.07) * (1.0 - uDay);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -67,8 +72,9 @@ export function createWater(): { mesh: THREE.Mesh; update: (t: number) => void }
   mesh.position.y = WATER_LEVEL * HEIGHT_SCALE + 0.05;
   return {
     mesh,
-    update: (t: number) => {
+    update: (t: number, day = 1) => {
       uniforms.uTime.value = t;
+      uniforms.uDay.value = day;
     },
   };
 }

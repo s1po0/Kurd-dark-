@@ -10,7 +10,8 @@ export type Season = (typeof SEASONS)[number];
 export const START_YEAR = 1071;
 
 export class GameClock {
-  totalMinutes = 0;
+  // campaign opens at 08:00 so the first view is morning light, not midnight
+  totalMinutes = 8 * MINUTES_PER_HOUR;
   speed = 1;
 
   get minute(): number {
