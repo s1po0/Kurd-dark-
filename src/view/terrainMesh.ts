@@ -1,11 +1,17 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Terrain, GRID, CELL, WORLD_SIZE, HEIGHT_SCALE, WATER_LEVEL } from '../campaign/terrain';
 import { Biome } from '../core/types';
 import { Rng } from '../core/rng';
+import { settings } from '../core/settings';
 import { mergeParts, cyl, cone, ico } from './geometry';
 import { createWater } from './water';
+import { basicPbrMaterial, loadWorldSets, pbrDebug } from './pbr';
+import { buildGrass } from './grass';
 
 const RES = 257;
+const ASSETS = import.meta.env.BASE_URL + 'assets/';
 
 function hashN(x: number, y: number): number {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
@@ -38,7 +44,7 @@ export function worldToScene(x: number, y: number): { x: number; z: number } {
 export interface TerrainView {
   group: THREE.Group;
   terrainMesh: THREE.Mesh;
-  update: (t: number) => void;
+  update: (t: number, cam?: THREE.Vector3) => void;
 }
 
 const C_WATERBED = new THREE.Color(0x3a5f74);
@@ -55,10 +61,18 @@ const C_ROAD = new THREE.Color(0x8f7448);
 export function buildTerrainView(terrain: Terrain, seed: number): TerrainView {
   const group = new THREE.Group();
   const rng = new Rng(seed ^ 0xbeef);
+  const dbg = ((window as unknown as { __pbrDebug?: Record<string, unknown> }).__pbrDebug ??= {
+    treesSwapped: false,
+    treesError: '',
+    grass: 0,
+    setsLoaded: false,
+    setsError: '',
+  });
   const step = WORLD_SIZE / (RES - 1);
 
   const positions = new Float32Array(RES * RES * 3);
   const colors = new Float32Array(RES * RES * 3);
+  const splatW = new Float32Array(RES * RES * 3);
   const indices: number[] = [];
   const tmp = new THREE.Color();
   const eps = CELL * 0.5;
@@ -77,8 +91,13 @@ export function buildTerrainView(terrain: Terrain, seed: number): TerrainView {
       positions[i * 3 + 1] = y;
       positions[i * 3 + 2] = s.z;
 
+      let sandK = 0;
+      let rockK = 0;
+      let snowK = 0;
+      let roadK = 0;
       if (h < WATER_LEVEL) {
         tmp.copy(C_WATERBED);
+        rockK = 1;
       } else {
         const biome = terrain.biomeAt(wx, wy);
         switch (biome) {
@@ -93,15 +112,15 @@ export function buildTerrainView(terrain: Terrain, seed: number): TerrainView {
           const stripe = Math.sin(wx * 1.15) * Math.sin(wy * 1.15);
           tmp.multiplyScalar(1 + stripe * 0.07);
         }
-        const sandK = 1 - smoothstep(WATER_LEVEL + 0.005, WATER_LEVEL + 0.035, h);
+        sandK = 1 - smoothstep(WATER_LEVEL + 0.005, WATER_LEVEL + 0.035, h);
         if (sandK > 0) tmp.lerp(C_SAND, sandK);
 
         const hx = terrain.heightAt(wx + eps, wy) - terrain.heightAt(wx - eps, wy);
         const hy = terrain.heightAt(wx, wy + eps) - terrain.heightAt(wx, wy - eps);
         const slope = Math.hypot(hx, hy) / (2 * eps);
-        const rockK = smoothstep(0.55, 1.0, slope) * (1 - smoothstep(0.84, 0.9, h));
+        rockK = smoothstep(0.55, 1.0, slope) * (1 - smoothstep(0.84, 0.9, h));
         if (rockK > 0) tmp.lerp(C_ROCK, rockK * 0.85);
-        const snowK = smoothstep(0.84, 0.9, h);
+        snowK = smoothstep(0.84, 0.9, h);
         if (snowK > 0) tmp.lerp(C_SNOW, snowK);
 
         const ci = terrain.cellIndex(wx, wy);
@@ -109,10 +128,16 @@ export function buildTerrainView(terrain: Terrain, seed: number): TerrainView {
           const cx = (ci % GRID) * CELL;
           const cy = Math.floor(ci / GRID) * CELL;
           const d = Math.hypot(wx - cx, wy - cy);
-          const roadK = (1 - smoothstep(0.7, 1.5, d)) * 0.85;
+          roadK = (1 - smoothstep(0.7, 1.5, d)) * 0.85;
           if (roadK > 0) tmp.lerp(C_ROAD, roadK);
         }
       }
+      const wD = Math.min(1, sandK + roadK);
+      const wR = Math.min(1, rockK + snowK);
+      const wG = Math.max(0, 1 - wD - wR);
+      splatW[i * 3] = wG;
+      splatW[i * 3 + 1] = wD;
+      splatW[i * 3 + 2] = wR;
       const v = 0.93 + rng.next() * 0.14;
       colors[i * 3] = tmp.r * v;
       colors[i * 3 + 1] = tmp.g * v;
@@ -132,12 +157,18 @@ export function buildTerrainView(terrain: Terrain, seed: number): TerrainView {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('aW', new THREE.BufferAttribute(splatW, 3));
+  const uvs = new Float32Array(RES * RES * 2);
+  for (let i = 0; i < RES * RES; i++) {
+    uvs[i * 2] = positions[i * 3] * 0.32;
+    uvs[i * 2 + 1] = positions[i * 3 + 2] * 0.32;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  const terrainMesh = new THREE.Mesh(
-    geo,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }),
-  );
+  const ground = basicPbrMaterial();
+  loadWorldSets().then((s) => ground.apply(s.grass)).catch(() => {});
+  const terrainMesh = new THREE.Mesh(geo, ground.material);
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
 
@@ -162,9 +193,9 @@ export function buildTerrainView(terrain: Terrain, seed: number): TerrainView {
   for (let i = 0; i < GRID * GRID; i++) {
     const b = terrain.biome[i];
     if (b === Biome.Forest) {
-      if (rng.chance(0.65)) coniferCells.push(i);
-      else broadleafCells.push(i);
-    } else if (b === Biome.Plains && rng.chance(0.035)) {
+      if (rng.chance(0.3)) coniferCells.push(i);
+      else if (rng.chance(0.35)) broadleafCells.push(i);
+    } else if (b === Biome.Plains && rng.chance(0.015)) {
       broadleafCells.push(i);
     }
   }
@@ -195,35 +226,104 @@ export function buildTerrainView(terrain: Terrain, seed: number): TerrainView {
     });
     im.castShadow = castShadow;
     group.add(im);
+    return im;
   };
-  placeTrees(coniferCells, coniferGeo, true);
-  placeTrees(broadleafCells, broadleafGeo, true);
+  const coniferMesh = placeTrees(coniferCells, coniferGeo, true);
+  const broadleafMesh = placeTrees(broadleafCells, broadleafGeo, true);
 
-  const grassCells: number[] = [];
-  for (let i = 0; i < GRID * GRID; i++) {
-    const b = terrain.biome[i];
-    if ((b === Biome.Plains || b === Biome.Farmland) && rng.chance(0.3)) grassCells.push(i);
-  }
-  const grassGeo = mergeParts([
-    cone(0.06, 0.42, 4, -0.06, 0.2, 0, 0x6d8040),
-    cone(0.05, 0.36, 4, 0.07, 0.17, 0.04, 0x7a8c48),
-    cone(0.05, 0.3, 4, 0.0, 0.14, -0.07, 0x647a3c),
-  ]);
-  const grass = new THREE.InstancedMesh(grassGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), grassCells.length);
-  grassCells.forEach((i, k) => {
-    const gx = i % GRID;
-    const gy = Math.floor(i / GRID);
-    const wx = gx * CELL + rng.range(-0.9, 0.9);
-    const wy = gy * CELL + rng.range(-0.9, 0.9);
-    const s = worldToScene(wx, wy);
-    const scale = 0.7 + rng.next() * 0.9;
-    pv.set(s.x, terrain.worldHeight(wx, wy), s.z);
-    sc.set(scale, scale, scale);
-    q.setFromEuler(new THREE.Euler(0, rng.next() * Math.PI, 0));
-    m.compose(pv, q, sc);
-    grass.setMatrixAt(k, m);
-  });
-  group.add(grass);
+  const leafTime = { value: 0 };
+  const gltf = new GLTFLoader();
+  const loadTree = (name: string) =>
+    new Promise<THREE.Group>((resolve, reject) => {
+      gltf.load(`${ASSETS}tree/${name}.glb`, (g) => resolve(g.scene), undefined, reject);
+    });
+  Promise.all(['oak', 'pine', 'birch', 'poplar', 'willow'].map(loadTree))
+    .then((scenes) => {
+      const built = scenes.map((scene) => {
+        const meshes: THREE.Mesh[] = [];
+        scene.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+        });
+        const geos = meshes.map((me) => me.geometry.clone());
+        const merged = mergeGeometries(geos, true);
+        if (!merged) return null;
+        merged.computeBoundingBox();
+        const bb = merged.boundingBox!;
+        const height = Math.max(0.1, bb.max.y - bb.min.y);
+        const f = 4.2 / height;
+        merged.translate(0, -bb.min.y, 0);
+        const mats = meshes.map((me, idx) => {
+          const src = me.material as THREE.MeshStandardMaterial;
+          const mat = src.clone();
+          mat.roughness = 1;
+          mat.metalness = 0;
+          if (idx > 0) {
+            mat.side = THREE.DoubleSide;
+            mat.alphaTest = 0.35;
+            mat.onBeforeCompile = (sh) => {
+              sh.uniforms.uTime = leafTime;
+              sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>
+                #ifdef USE_INSTANCING
+                  float ph = instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.47;
+                  transformed.x += sin(uTime * 1.1 + ph) * 0.06 * position.y;
+                  transformed.z += cos(uTime * 0.9 + ph) * 0.05 * position.y;
+                #endif`,
+              );
+            };
+            mat.customProgramCacheKey = () => 'leaf-wind';
+          }
+          return mat;
+        });
+        return { merged, mats, f };
+      });
+      const swap = (old: THREE.InstancedMesh, _cells: number[], pick: (k: number) => number) => {
+        const matrices: THREE.Matrix4[] = [];
+        for (let k = 0; k < old.count; k++) {
+          const mm = new THREE.Matrix4();
+          old.getMatrixAt(k, mm);
+          matrices.push(mm);
+        }
+        group.remove(old);
+        old.geometry.dispose();
+        (old.material as THREE.Material).dispose();
+        const bySpecies = new Map<number, THREE.Matrix4[]>();
+        matrices.forEach((mm, k) => {
+          const sIdx = pick(k);
+          if (!bySpecies.has(sIdx)) bySpecies.set(sIdx, []);
+          bySpecies.get(sIdx)!.push(mm);
+        });
+        for (const [sIdx, list] of bySpecies) {
+          const b = built[sIdx];
+          if (!b) continue;
+          const im = new THREE.InstancedMesh(b.merged, b.mats, list.length);
+          const p2 = new THREE.Vector3();
+          const q2 = new THREE.Quaternion();
+          const s2 = new THREE.Vector3();
+          list.forEach((mm, k) => {
+            mm.decompose(p2, q2, s2);
+            s2.multiplyScalar(b.f);
+            m.compose(p2, q2, s2);
+            im.setMatrixAt(k, m);
+          });
+          im.castShadow = true;
+          group.add(im);
+        }
+      };
+      swap(coniferMesh, coniferCells, () => 1);
+      swap(broadleafMesh, broadleafCells, (k) => [0, 2, 3, 4][k % 4]);
+      dbg.treesSwapped = true;
+    })
+    .catch((e) => {
+      dbg.treesError = String(e);
+    });
+
+  const perCell = settings.quality === 'high' ? 2 : settings.quality === 'medium' ? 1 : 0;
+  const cullDist = settings.quality === 'high' ? 220 : settings.quality === 'medium' ? 150 : 0;
+  const grass = buildGrass(terrain, seed, perCell, cullDist);
+  group.add(grass.group);
+  dbg.grass = perCell;
 
   const flowerPalette = [0xe8e4d8, 0xd8c84a, 0xb86a8a, 0xd88a3a];
   const flowerCells: number[] = [];
@@ -281,5 +381,16 @@ export function buildTerrainView(terrain: Terrain, seed: number): TerrainView {
   rocks.castShadow = true;
   group.add(rocks);
 
-  return { group, terrainMesh, update: water.update };
+  const fallbackCam = new THREE.Vector3(0, 60, 60);
+  return {
+    group,
+    terrainMesh,
+    update: (t, cam) => {
+      water.update(t);
+      leafTime.value = t;
+      grass.update(t, cam ?? fallbackCam);
+      dbg.setsLoaded = pbrDebug.setsLoaded;
+      dbg.setsError = pbrDebug.setsError;
+    },
+  };
 }
