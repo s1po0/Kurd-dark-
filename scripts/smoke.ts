@@ -334,6 +334,11 @@ const json = exportSaveJson(wsv);
 const imported = importSaveJson(json);
 check('export/import save json', imported !== null && imported.seed === wsv.seed);
 check('import rejects bad json', importSaveJson('{bad') === null && importSaveJson('{"schemaVersion":99}') === null);
+const v1 = JSON.parse(json) as Record<string, unknown>;
+v1.schemaVersion = 1;
+delete v1.appearance;
+const migrated = importSaveJson(JSON.stringify(v1));
+check('v1 save migrates to v2 with default appearance', migrated !== null && migrated.schemaVersion === 2 && migrated.appearance.gender === 'male');
 check('slot storage safe without localStorage', saveToSlot(0, wsv) === false && loadFromSlot(0) === null);
 
 setLang('ku');
