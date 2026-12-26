@@ -14,6 +14,7 @@ export interface HudCallbacks {
   onFlee: () => void;
   onTrade: (settlementId: number) => void;
   onParley: (lordId: number) => void;
+  onMenu: () => void;
 }
 
 export class Hud {
@@ -49,6 +50,7 @@ export class Hud {
         <span id="stat-troops" ></span>
         <span id="stat-morale"></span>
         <span id="stat-renown"></span>
+        <button id="btn-menu" style="padding:4px 10px;background:#3a2f1e;color:#e8dcc8;border:1px solid #5a4a30;border-radius:5px;font-size:13px">☰</button>
         <span style="margin-left:auto;display:flex;gap:4px" id="speeds"></span>
       </div>
       <div id="labels" style="position:fixed;inset:0;pointer-events:none;overflow:hidden"></div>
@@ -89,6 +91,7 @@ export class Hud {
       const enemy = this.world.parties.find((p) => p.id === this.pendingParleyId);
       if (enemy) this.cb.onParley(enemy.id);
     });
+    this.root.querySelector('#btn-menu')!.addEventListener('click', () => this.cb.onMenu());
     this.panelEl.addEventListener('click', (e) => {
       const id = (e.target as HTMLElement).id;
       if (id === 'btn-trade' && this.selectedSettlement !== null) {
@@ -208,6 +211,13 @@ export class Hud {
 
   hideEncounter(): void {
     this.modalEl.style.display = 'none';
+  }
+
+  setWorld(w: CampaignWorld): void {
+    this.world = w;
+    this.lastPanelHtml = '';
+    this.refreshLog();
+    this.updatePanel();
   }
 
   updatePanel(): void {
