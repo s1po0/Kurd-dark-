@@ -6,7 +6,7 @@ import { buildSpear, buildBow, buildHorse } from './soldiers';
 import { mergeParts, cyl, cone, ico } from './geometry';
 import { Flag } from './flags';
 import { unitCapPerSide } from '../core/settings';
-import { loadCharacterBase, loadArmyAssets, HeroFigure, DEFAULT_APPEARANCE, type CharacterBase, type ArmyAssets } from './characters';
+import { loadCharacterBase, loadArmyAssets, HeroFigure, DEFAULT_APPEARANCE, type CharacterBase, type ArmyAssets, type Appearance } from './characters';
 
 const RES = 97;
 
@@ -38,7 +38,7 @@ export class BattleView {
   private lastPX = 0;
   private lastPZ = 0;
 
-  constructor(sim: BattleSim) {
+  constructor(sim: BattleSim, private appearance: Appearance = DEFAULT_APPEARANCE) {
     this.sim = sim;
     loadCharacterBase()
       .then((b) => {
@@ -211,7 +211,7 @@ export class BattleView {
     this.lastT = t;
     if (this.armyAssets) this.armyAssets.uniforms.uTime.value = t;
     if (this.charBase && !this.hero) {
-      this.hero = new HeroFigure(this.charBase, DEFAULT_APPEARANCE, true, 3);
+      this.hero = new HeroFigure(this.charBase, this.appearance, true, 3);
       this.group.add(this.hero.group);
       const pu0 = sim.units[sim.playerUnitId];
       this.lastPX = pu0.x;

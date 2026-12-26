@@ -33,6 +33,8 @@ export class PartyView {
   private charBase: CharacterBase | null = null;
   private heroes = new Map<number, HeroFigure>();
   private lastT = 0;
+  private playerAppearance = { ...DEFAULT_APPEARANCE };
+  private playerHeroId = -1;
 
   constructor() {
     loadCharacterBase()
@@ -60,6 +62,12 @@ export class PartyView {
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.visible = false;
     this.group.add(this.ring);
+  }
+
+  setPlayerAppearance(a: typeof DEFAULT_APPEARANCE): void {
+    this.playerAppearance = { ...a };
+    const h = this.heroes.get(this.playerHeroId);
+    if (h) h.setAppearance(this.playerAppearance);
   }
 
   private initArmy(a: ArmyAssets): void {
@@ -150,15 +158,19 @@ export class PartyView {
 
       if (this.charBase && (p.kind === 'player' || p.kind === 'lord') && (this.heroes.has(p.id) || this.heroes.size < 4)) {
         if (!this.heroes.has(p.id)) {
-          const a = {
-            ...DEFAULT_APPEARANCE,
-            muscle: 0.4 + ((p.id * 37) % 40) / 100,
-            hairColor: (p.id * 13) % HAIR_COLORS.length,
-            skin: (p.id * 7) % SKIN_TONES.length,
-          };
+          const a =
+            p.kind === 'player'
+              ? { ...this.playerAppearance }
+              : {
+                  ...DEFAULT_APPEARANCE,
+                  muscle: 0.4 + ((p.id * 37) % 40) / 100,
+                  hairColor: (p.id * 13) % HAIR_COLORS.length,
+                  skin: (p.id * 7) % SKIN_TONES.length,
+                };
           const h = new HeroFigure(this.charBase, a, true, p.id);
           this.group.add(h.group);
           this.heroes.set(p.id, h);
+          if (p.kind === 'player') this.playerHeroId = p.id;
         }
       }
       const hero = this.heroes.get(p.id);
