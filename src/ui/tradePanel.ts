@@ -1,6 +1,7 @@
 import type { CampaignWorld } from '../campaign/world';
 import { GOODS } from '../../data/goods';
 import { priceOf, trade, cargoCap, cargoUsed } from '../economy/market';
+import { localize } from './i18n';
 
 export class TradePanel {
   private el: HTMLElement;
@@ -16,7 +17,7 @@ export class TradePanel {
     this.el = document.createElement('div');
     this.el.id = 'tradepanel';
     this.el.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0009;z-index:30;font-family:system-ui,sans-serif;color:#e8dcc8';
-    this.el.innerHTML = `
+    this.el.innerHTML = localize(`
       <div style="background:#241c12;border:1px solid #7a5a30;border-radius:10px;padding:16px 18px;width:min(480px,94vw);max-height:86vh;overflow:auto">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
           <b style="color:#ffd76a;font-family:Georgia,serif;font-size:17px">⚖ ${s.name} Market</b>
@@ -28,7 +29,7 @@ export class TradePanel {
         </div>
         <div id="tr-rows"></div>
         <div id="tr-msg" style="font-size:12px;color:#e08f8f;min-height:16px;margin-top:6px"></div>
-      </div>`;
+      </div>`);
     document.body.appendChild(this.el);
 
     const rows = this.el.querySelector('#tr-rows')!;
