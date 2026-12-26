@@ -9,6 +9,7 @@ import { FACTIONS, SETTLEMENT_SEEDS, BANDIT_FACTION, PLAYER_FACTION, LORD_NAMES 
 import { troop } from '../../data/troops';
 import { initMarket, dailyEconomy, caravanTrade } from '../economy/market';
 import { dailyTroops } from '../troops/party';
+import { initDiplomacy, dailyDiplomacy, lordHourly } from '../diplomacy/diplomacy';
 
 export interface WorldEvents extends Record<string, unknown> {
   dayPassed: { dayIndex: number };
@@ -37,6 +38,11 @@ export class CampaignWorld {
   factions: Faction[] = [];
   relations: DipState[][] = [];
   factionGold: number[] = [];
+  playerRelations: number[] = [];
+  playerWars: boolean[] = [];
+  playerWarDays: number[] = [];
+  warDays: number[][] = [];
+  truceUntil: number[][] = [];
   player!: PlayerState;
   log: LogEntry[] = [];
   pendingEncounter: { enemyId: number } | null = null;
@@ -65,6 +71,7 @@ export class CampaignWorld {
     for (let i = 0; i < n; i++) {
       if (i !== BANDIT_FACTION) this.setRelation(i, BANDIT_FACTION, 'war');
     }
+    initDiplomacy(this);
 
     this.settlements = SETTLEMENT_SEEDS.map((s, i) => ({
       id: i,
@@ -97,6 +104,8 @@ export class CampaignWorld {
       skillXp: {},
       inventory: {},
       lastVictoryDay: -100,
+      vassalOf: null,
+      mercenaryOf: null,
       partyId: 0,
       factionId: PLAYER_FACTION,
     };
@@ -127,34 +136,33 @@ export class CampaignWorld {
       });
     }
 
-    this.addParty({
-      kind: 'lord',
-      name: 'Badr ibn Hasanwayh',
-      factionId: 2,
-      pos: { ...this.settlements[3].pos },
-      troops: [
-        { troopId: 'mountain_spearman', count: 22, xp: 0 },
-        { troopId: 'mountain_archer', count: 12, xp: 0 },
-        { troopId: 'steppe_rider', count: 8, xp: 0 },
-      ],
-      leaderName: LORD_NAMES[0],
-      gold: 300,
-      morale: 60,
-    });
-    this.addParty({
-      kind: 'lord',
-      name: 'Fadl ibn Muhammad',
-      factionId: 0,
-      pos: { ...this.settlements[0].pos },
-      troops: [
-        { troopId: 'spear_levy', count: 24, xp: 0 },
-        { troopId: 'bowman', count: 14, xp: 0 },
-        { troopId: 'ghulam_rider', count: 8, xp: 0 },
-      ],
-      leaderName: LORD_NAMES[1],
-      gold: 350,
-      morale: 60,
-    });
+    const lordPlan: [number, string, number][] = [
+      [0, LORD_NAMES[1], 0], [0, LORD_NAMES[8], 0],
+      [1, LORD_NAMES[3], 1], [1, LORD_NAMES[9], 1],
+      [2, LORD_NAMES[0], 3], [2, LORD_NAMES[10], 3],
+      [3, LORD_NAMES[2], 2], [3, LORD_NAMES[11], 2],
+      [4, LORD_NAMES[4], 4], [4, LORD_NAMES[5], 4],
+    ];
+    for (const [f, name, cap] of lordPlan) {
+      const culture = this.factions[f].culture;
+      const troops: TroopStack[] = culture === 'kurdish'
+        ? [
+          { troopId: 'mountain_spearman', count: this.rng.int(16, 24), xp: 0 },
+          { troopId: 'mountain_archer', count: this.rng.int(8, 14), xp: 0 },
+          { troopId: 'steppe_rider', count: this.rng.int(4, 8), xp: 0 },
+        ]
+        : [
+          { troopId: 'spear_levy', count: this.rng.int(18, 26), xp: 0 },
+          { troopId: 'bowman', count: this.rng.int(10, 16), xp: 0 },
+          { troopId: 'ghulam_rider', count: this.rng.int(4, 8), xp: 0 },
+        ];
+      const base = this.factions[f];
+      this.createLord(f, name, { ...this.settlements[cap].pos }, troops, {
+        aggression: Math.max(0, Math.min(1, base.aggression + this.rng.range(-0.2, 0.2))),
+        honor: Math.max(0, Math.min(1, base.honor + this.rng.range(-0.2, 0.2))),
+        greed: Math.max(0, Math.min(1, base.greed + this.rng.range(-0.2, 0.2))),
+      });
+    }
     this.addParty({
       kind: 'caravan',
       name: 'Marwanid Caravan',
@@ -170,7 +178,7 @@ export class CampaignWorld {
   }
 
   private makeGarrison(kind: string, factionId: number): TroopStack[] {
-    const culture = this.factions[factionId]?.culture === 'kurdish' ? 'kurdish' : 'mesopotamian';
+    const culture = factionId === PLAYER_FACTION ? 'kurdish' : this.factions[factionId]?.culture === 'kurdish' ? 'kurdish' : 'mesopotamian';
     const base = culture === 'kurdish' ? 'tribal_recruit' : 'city_levy';
     const mid = culture === 'kurdish' ? 'mountain_spearman' : 'spear_levy';
     if (kind === 'village') return [{ troopId: base, count: 20, xp: 0 }];
@@ -184,7 +192,7 @@ export class CampaignWorld {
     ];
   }
 
-  private addParty(init: Omit<Party, 'id' | 'prevPos' | 'target' | 'path' | 'pathIndex' | 'prisoners' | 'wounded' | 'inventory' | 'aiState' | 'aiTimer' | 'encounterCooldown' | 'speedCache'>): Party {
+  private addParty(init: Omit<Party, 'id' | 'prevPos' | 'target' | 'path' | 'pathIndex' | 'prisoners' | 'wounded' | 'inventory' | 'aiState' | 'aiTimer' | 'encounterCooldown' | 'speedCache' | 'personality' | 'objective'>): Party {
     const p: Party = {
       ...init,
       id: this.nextPartyId++,
@@ -199,8 +207,25 @@ export class CampaignWorld {
       aiTimer: 0,
       encounterCooldown: 0,
       speedCache: 0,
+      personality: null,
+      objective: null,
     };
     this.parties.push(p);
+    return p;
+  }
+
+  createLord(factionId: number, leaderName: string, pos: Vec2, troops: TroopStack[], personality: { aggression: number; honor: number; greed: number }): Party {
+    const p = this.addParty({
+      kind: 'lord',
+      name: leaderName,
+      factionId,
+      pos,
+      troops,
+      leaderName,
+      gold: 300,
+      morale: 60,
+    });
+    p.personality = personality;
     return p;
   }
 
@@ -220,7 +245,14 @@ export class CampaignWorld {
   hostile(a: Party, b: Party): boolean {
     if (a.id === b.id) return false;
     if (a.factionId === BANDIT_FACTION || b.factionId === BANDIT_FACTION) return true;
-    if (a.factionId === PLAYER_FACTION || b.factionId === PLAYER_FACTION) return false;
+    if (a.factionId === PLAYER_FACTION || b.factionId === PLAYER_FACTION) {
+      const other = a.factionId === PLAYER_FACTION ? b.factionId : a.factionId;
+      if (other === BANDIT_FACTION) return true;
+      if (this.playerWars[other]) return true;
+      const liege = this.player.vassalOf ?? this.player.mercenaryOf;
+      if (liege !== null) return this.relations[liege][other] === 'war';
+      return false;
+    }
     return this.relations[a.factionId][b.factionId] === 'war';
   }
 
@@ -511,35 +543,14 @@ export class CampaignWorld {
     }
 
     if (p.kind === 'lord') {
-      let bestEnemy: Party | null = null;
-      let bestD = 10;
-      for (const other of this.parties) {
-        if (other.id === p.id || !this.hostile(p, other)) continue;
-        const d = Math.hypot(p.pos.x - other.pos.x, p.pos.y - other.pos.y);
-        if (d < bestD && myPower > partyPower(other) * 1.1) {
-          bestD = d;
-          bestEnemy = other;
-        }
-      }
-      if (bestEnemy) {
-        p.aiState = 'engage';
-        this.orderMove(p.id, { ...bestEnemy.pos });
-        return;
-      }
-      if (!p.target) {
-        const own = this.settlements.filter((s) => s.factionId === p.factionId);
-        if (own.length > 0) {
-          p.aiTimer = (p.aiTimer + 1) % own.length;
-          this.orderMove(p.id, { ...own[p.aiTimer].pos });
-          p.aiState = 'patrol';
-        }
-      }
+      lordHourly(this, p);
     }
   }
 
   private onDay(): void {
     dailyEconomy(this);
     dailyTroops(this);
+    dailyDiplomacy(this);
     for (const s of this.settlements) {
       if (s.kind !== 'village') continue;
       const culture = this.factions[s.factionId].culture;
