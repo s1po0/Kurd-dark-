@@ -47,9 +47,15 @@ jobs:
       - name: Serve built PWA locally under the same /Kurd-dark-/ path (manifest + icons)
         run: |
           mkdir -p .pwaroot
-          ln -sfn dist .pwaroot/Kurd-dark-
+          # Absolute target: a relative symlink resolves inside .pwaroot/ and every URL 404s.
+          ln -sfn "$PWD/dist" .pwaroot/Kurd-dark-
           python3 -m http.server 8080 --directory .pwaroot &
-          sleep 1
+          for i in $(seq 1 20); do
+            curl -sf http://127.0.0.1:8080/Kurd-dark-/manifest.webmanifest >/dev/null && break
+            sleep 0.5
+          done
+          curl -sf http://127.0.0.1:8080/Kurd-dark-/manifest.webmanifest >/dev/null
+          curl -sf http://127.0.0.1:8080/Kurd-dark-/icon-512.png >/dev/null
           sed -i 's#https://s1po0.github.io#http://127.0.0.1:8080#g' twa-manifest.json
       - name: Generate Android project from twa-manifest
         run: bubblewrap update --skipVersionUpgrade
