@@ -44,7 +44,7 @@ export function worldToScene(x: number, y: number): { x: number; z: number } {
 export interface TerrainView {
   group: THREE.Group;
   terrainMesh: THREE.Mesh;
-  update: (t: number, cam?: THREE.Vector3) => void;
+  update: (t: number, cam?: THREE.Vector3, day?: number) => void;
 }
 
 const C_WATERBED = new THREE.Color(0x3a5f74);
@@ -397,8 +397,9 @@ export function buildTerrainView(terrain: Terrain, seed: number, settlements: Se
   return {
     group,
     terrainMesh,
-    update: (t, cam) => {
-      water.update(t);
+    update: (t, cam, day) => {
+      water.update(t, day ?? 1);
+      ground.setNight(1 - (day ?? 1));
       leafTime.value = t;
       grass.update(t, cam ?? fallbackCam);
       dbg.setsLoaded = pbrDebug.setsLoaded;
