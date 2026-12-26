@@ -15,7 +15,7 @@ npm run smoke      # headless simulation test (no browser needed)
 
 Deploy: GitHub Pages via `.github/workflows/pages.yml` (auto on push to main) → https://s1po0.github.io/Kurd-dark-/ · Android APK via `.github/workflows/android-apk.yml` (workflow_dispatch, see `android/README.md`).
 
-> **Deploy requirement:** GitHub Pages on a free plan only serves **public** repositories. While this repo is private, the workflow builds green but `configure-pages` fails with "Resource not accessible by integration". To go live: repo **Settings → General → Danger Zone → Change repository visibility → Public**, then re-run the Pages workflow (Actions → pages → Run workflow). No code change is needed.
+> **Deploy status:** repo is **public** ✓ and the CI build is green. One one-time switch remains that only the repo owner can flip — GitHub forbids the Actions token from creating a Pages site ([actions/configure-pages#40](https://github.com/actions/configure-pages/issues/40)): **Settings → Pages → Build and deployment → Source → GitHub Actions**. Then re-run the workflow (Actions → Deploy GitHub Pages → Run workflow) and https://s1po0.github.io/Kurd-dark-/ goes live. No code change is needed.
 
 ## Milestone Status
 

@@ -26,9 +26,9 @@ jobs:
       - run: npx playwright install chromium-headless-shell
       - run: node scripts/make-icons.mjs
       - run: npm run build
+      # GITHUB_TOKEN may not create Pages sites (actions/configure-pages#40);
+      # the owner must enable Settings → Pages → Source: GitHub Actions once.
       - uses: actions/configure-pages@v5
-        with:
-          enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
