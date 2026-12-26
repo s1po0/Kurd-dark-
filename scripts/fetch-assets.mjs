@@ -24,7 +24,13 @@ for (const a of manifest.assets) {
     }
   }
   if (!buf) {
-    const res = await fetch(a.url);
+    let res;
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      res = await fetch(a.url);
+      if (res.ok) break;
+      console.log(`retry ${a.id} (HTTP ${res.status}) attempt ${attempt}/4`);
+      await new Promise((r) => setTimeout(r, 1500 * attempt));
+    }
     if (!res.ok) throw new Error(`fetch ${a.id} -> HTTP ${res.status} ${a.url}`);
     buf = Buffer.from(await res.arrayBuffer());
     writeFileSync(cache, buf);
