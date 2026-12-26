@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BattleSim, FIELD_SIZE, battleHeight } from '../battle/battleSim';
 import { Biome } from '../core/types';
 import { Rng } from '../core/rng';
-import { buildSpear, buildBow, buildHorse } from './soldiers';
+import { buildSpear, buildBow, buildHorse, buildSoldierBody, buildSoldierKit, buildArcherBody } from './soldiers';
 import { mergeParts, cyl, cone, ico } from './geometry';
 import { Flag } from './flags';
 import { unitCapPerSide } from '../core/settings';
@@ -21,6 +21,10 @@ export class BattleView {
   private spear: THREE.InstancedMesh;
   private bow: THREE.InstancedMesh;
   private horse: THREE.InstancedMesh;
+  private fbBody: THREE.InstancedMesh;
+  private fbKit: THREE.InstancedMesh;
+  private fbArcher: THREE.InstancedMesh;
+  private fallbackActive = true;
   private prevPos = new Map<number, { x: number; z: number }>();
   private ring: THREE.Mesh;
   private flags: Flag[] = [];
@@ -46,8 +50,8 @@ export class BattleView {
         return loadArmyAssets(b);
       })
       .then((a) => this.initArmy(a))
-      .catch(() => {
-        this.charBase = null;
+      .catch((e) => {
+        console.warn('army assets failed', e);
       });
     const rng = new Rng(sim.seed ^ 0x5151);
     const step = FIELD_SIZE / (RES - 1);
@@ -164,6 +168,21 @@ export class BattleView {
       this.group.add(im);
     }
 
+    this.fbBody = new THREE.InstancedMesh(buildSoldierBody(), std(), n);
+    this.fbKit = new THREE.InstancedMesh(buildSoldierKit(), std(), n);
+    this.fbArcher = new THREE.InstancedMesh(buildArcherBody(), std(), n);
+    for (const im of [this.fbBody, this.fbKit, this.fbArcher]) {
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      im.castShadow = true;
+      im.frustumCulled = false;
+      im.count = 0;
+      this.group.add(im);
+    }
+    for (const im of [this.fbKit, this.fbArcher]) {
+      im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+      im.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    }
+
     this.ring = new THREE.Mesh(
       new THREE.TorusGeometry(1.1, 0.07, 8, 32),
       new THREE.MeshBasicMaterial({ color: 0xffd76a }),
@@ -203,6 +222,11 @@ export class BattleView {
     this.armyAssets = a;
     for (let i = 0; i < n; i++) this.aPhase.setX(i, (i * 0.618) % 1);
     this.aPhase.needsUpdate = true;
+    this.fallbackActive = false;
+    for (const im of [this.fbBody, this.fbKit, this.fbArcher]) {
+      im.count = 0;
+      im.visible = false;
+    }
   }
 
   update(t: number): void {
@@ -221,6 +245,8 @@ export class BattleView {
     let iSpear = 0;
     let iBow = 0;
     let iHorse = 0;
+    let iFbBody = 0;
+    let iFbArcher = 0;
     const sideShown = [0, 0];
     const cap = unitCapPerSide();
 
@@ -274,11 +300,28 @@ export class BattleView {
           if (dead) this.color.multiplyScalar(0.55);
           this.aTint.setXYZ(iArmy, this.color.r, this.color.g, this.color.b);
           iArmy++;
+        } else if (this.fallbackActive) {
+          this.color.setHex(sim.forces[u.side].color);
+          if (dead) this.color.multiplyScalar(0.55);
+          if (archer) {
+            if (iFbArcher < this.fbArcher.instanceMatrix.count) {
+              this.fbArcher.setMatrixAt(iFbArcher, this.m);
+              this.fbArcher.setColorAt(iFbArcher, this.color);
+              iFbArcher++;
+            }
+          } else if (iFbBody < this.fbBody.instanceMatrix.count) {
+            this.fbBody.setMatrixAt(iFbBody, this.m);
+            this.fbKit.setMatrixAt(iFbBody, this.m);
+            this.fbKit.setColorAt(iFbBody, this.color);
+            iFbBody++;
+          }
         }
-        if (archer) {
-          if (iBow < this.bow.instanceMatrix.count) this.bow.setMatrixAt(iBow++, this.m);
-        } else if (iSpear < this.spear.instanceMatrix.count) {
-          this.spear.setMatrixAt(iSpear++, this.m);
+        if (!this.fallbackActive) {
+          if (archer) {
+            if (iBow < this.bow.instanceMatrix.count) this.bow.setMatrixAt(iBow++, this.m);
+          } else if (iSpear < this.spear.instanceMatrix.count) {
+            this.spear.setMatrixAt(iSpear++, this.m);
+          }
         }
       }
 
@@ -295,6 +338,14 @@ export class BattleView {
     this.bow.count = iBow;
     this.horse.count = iHorse;
     for (const im of [this.spear, this.bow, this.horse]) im.instanceMatrix.needsUpdate = true;
+    if (this.fallbackActive) {
+      this.fbBody.count = iFbBody;
+      this.fbKit.count = iFbBody;
+      this.fbArcher.count = iFbArcher;
+      for (const im of [this.fbBody, this.fbKit, this.fbArcher]) im.instanceMatrix.needsUpdate = true;
+      if (this.fbKit.instanceColor) this.fbKit.instanceColor.needsUpdate = true;
+      if (this.fbArcher.instanceColor) this.fbArcher.instanceColor.needsUpdate = true;
+    }
     if (this.army) this.army.instanceMatrix.needsUpdate = true;
     if (this.aState) this.aState.needsUpdate = true;
     if (this.aTint) this.aTint.needsUpdate = true;
