@@ -40,7 +40,7 @@ const sunDir = new THREE.Vector3(0.5, 0.8, 0.3).normalize();
 scene.add(createSky(sunDir));
 
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
-let terrainView = buildTerrainView(world.terrain, world.seed);
+let terrainView = buildTerrainView(world.terrain, world.seed, world.settlements);
 terrainView.terrainMesh.geometry.boundsTree = new MeshBVH(terrainView.terrainMesh.geometry);
 let settlementViews = buildSettlementViews(world.settlements, world.terrain);
 let partyView = new PartyView();
@@ -107,7 +107,7 @@ function attachWorld(w: CampaignWorld): void {
   player = w.playerParty;
   partyView.dispose();
   for (const g of campaignGroups) scene.remove(g);
-  terrainView = buildTerrainView(w.terrain, w.seed);
+  terrainView = buildTerrainView(w.terrain, w.seed, w.settlements);
   terrainView.terrainMesh.geometry.boundsTree = new MeshBVH(terrainView.terrainMesh.geometry);
   settlementViews = buildSettlementViews(w.settlements, w.terrain);
   partyView = new PartyView();
