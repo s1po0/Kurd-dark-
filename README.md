@@ -19,8 +19,8 @@ Deploy: GitHub Pages (M8). Android: TWA wrapper (M8).
 
 | Milestone | Description | Status | Commit |
 |---|---|---|---|
-| — | GDD + kickoff docs | ✅ done | (this commit) |
-| M0 | Architecture & scaffold | ⬜ planned | — |
+| — | GDD + kickoff docs | ✅ done | 736396a |
+| M0 | Architecture & scaffold | ✅ done | (this commit) |
 | M1 | Campaign map (3D terrain, parties, clock, camera) | ⬜ planned | — |
 | M2 | Battle core (units, orders, morale, rout) | ⬜ planned | — |
 | M3 | Settlements & economy | ⬜ planned | — |
