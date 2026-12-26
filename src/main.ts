@@ -5,6 +5,7 @@ import { buildTerrainView, worldToScene } from './view/terrainMesh';
 import { buildSettlementViews } from './view/settlementView';
 import { PartyView } from './view/partyView';
 import { StrategyCamera } from './view/camera';
+import { createSky } from './view/sky';
 import { Hud } from './ui/hud';
 import { WORLD_SIZE } from './campaign/terrain';
 import { partySize } from './battle/autoResolve';
@@ -15,12 +16,16 @@ if (!app || !hudRoot) throw new Error('missing #app or #hud');
 const appEl: HTMLElement = app;
 
 const world = new CampaignWorld(1071);
-const { renderer, scene } = createScene(app);
+const { renderer, scene, sun } = createScene(app);
 const strategyCam = new StrategyCamera(appEl.clientWidth / appEl.clientHeight);
+
+const sunDir = new THREE.Vector3(0.5, 0.8, 0.3).normalize();
+scene.add(createSky(sunDir));
 
 const terrainView = buildTerrainView(world.terrain, world.seed);
 scene.add(terrainView.group);
-for (const sv of buildSettlementViews(world.settlements, world.terrain)) scene.add(sv.group);
+const settlementViews = buildSettlementViews(world.settlements, world.terrain);
+for (const g of settlementViews.groups) scene.add(g);
 const partyView = new PartyView();
 scene.add(partyView.group);
 
@@ -171,8 +176,15 @@ let last = performance.now();
 function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
+  const t = now / 1000;
   world.tickRealSeconds(dt);
-  partyView.update(world, world.interpolation, hud.selectedParty, world.visionRange());
+  terrainView.update(t);
+  for (const f of settlementViews.flags) f.update(t);
+  partyView.update(world, world.interpolation, hud.selectedParty, world.visionRange(), t);
+  const cs = worldToScene(strategyCam.target.x, strategyCam.target.y);
+  sun.position.set(cs.x + 70, 110, cs.z + 35);
+  sun.target.position.set(cs.x, 0, cs.z);
+  sun.target.updateMatrixWorld();
   hud.updateLabels(strategyCam.camera, appEl.clientWidth, appEl.clientHeight);
   hud.updateStats(now);
   renderer.render(scene, strategyCam.camera);

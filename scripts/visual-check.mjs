@@ -48,6 +48,14 @@ try {
   const hudText2 = await page.textContent('#topbar');
   console.log('HUD after 4x:', hudText2.replace(/\s+/g, ' ').trim());
 
+  await page.mouse.move(640, 400);
+  for (let i = 0; i < 5; i++) {
+    await page.mouse.wheel(0, -600);
+    await sleep(250);
+  }
+  await sleep(1500);
+  await page.screenshot({ path: 'shot-closeup.png' });
+
   const canvasInfo = await page.evaluate(() => {
     const c = document.querySelector('canvas');
     if (!c) return null;
