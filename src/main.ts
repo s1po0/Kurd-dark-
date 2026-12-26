@@ -15,6 +15,7 @@ import { forceFromParty, applyBattleResult, type AftermathSummary } from './batt
 import { BattleView } from './view/battleView';
 import { BattleHud } from './ui/battleHud';
 import { TradePanel } from './ui/tradePanel';
+import { ParleyPanel } from './ui/parleyPanel';
 import type { Group, Formation } from './battle/formations';
 import { FACTIONS } from '../data/factions';
 
@@ -52,12 +53,23 @@ let battleAcc = 0;
 let endShown = false;
 let prevSpeed = 1;
 let tradePanel: TradePanel | null = null;
+let parleyPanel: ParleyPanel | null = null;
 
 function openTrade(settlementId: number): void {
   if (tradePanel) tradePanel.dispose();
   tradePanel = new TradePanel(world, settlementId, () => {
     if (tradePanel) tradePanel.dispose();
     tradePanel = null;
+  });
+}
+
+function openParley(lordId: number): void {
+  if (parleyPanel) parleyPanel.dispose();
+  world.pendingEncounter = null;
+  hud.hideEncounter();
+  parleyPanel = new ParleyPanel(world, lordId, () => {
+    if (parleyPanel) parleyPanel.dispose();
+    parleyPanel = null;
   });
 }
 
@@ -78,6 +90,7 @@ const hud = new Hud(hudRoot, world, {
     hud.hideEncounter();
   },
   onTrade: (id) => openTrade(id),
+  onParley: (id) => openParley(id),
 });
 hud.selectedParty = player.id;
 
@@ -316,6 +329,9 @@ window.addEventListener('keydown', (e) => {
     if (tradePanel) {
       tradePanel.dispose();
       tradePanel = null;
+    } else if (parleyPanel) {
+      parleyPanel.dispose();
+      parleyPanel = null;
     } else hud.clearSelection();
   }
 });
@@ -394,6 +410,7 @@ requestAnimationFrame(frame);
 (window as unknown as { __kurd: unknown }).__kurd = {
   world,
   openTrade: (id: number) => openTrade(id),
+  openParley: (id: number) => openParley(id),
   selectSettlement: (id: number) => {
     hud.selectedSettlement = id;
     hud.selectedParty = null;
@@ -410,4 +427,4 @@ requestAnimationFrame(frame);
   },
 };
 
-console.log(`KurdCastle M4: ${world.settlements.length} settlements, ${world.parties.length} parties, player troops ${partySize(player)}`);
+console.log(`KurdCastle M5: ${world.settlements.length} settlements, ${world.parties.length} parties, player troops ${partySize(player)}`);

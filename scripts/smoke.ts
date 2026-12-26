@@ -7,6 +7,7 @@ import { BattleSim, type BattleForce } from '../src/battle/battleSim';
 import { applyBattleResult } from '../src/battle/aftermath';
 import { priceOf, trade, cargoCap, cargoUsed, dailyEconomy } from '../src/economy/market';
 import { dailyTroops, recruit, upgradeStack, sellPrisoners, recruitPrisoners, partyCap, dailyWage, grantBattleXp } from '../src/troops/party';
+import { dailyDiplomacy, grantFief, playerOfferPeace, siegeAssault } from '../src/diplomacy/diplomacy';
 import { GOODS } from '../data/goods';
 import type { Party } from '../src/core/types';
 
@@ -20,7 +21,7 @@ function check(name: string, cond: boolean): void {
   }
 }
 
-console.log('smoke: KurdCastle M4');
+console.log('smoke: KurdCastle M5');
 
 const rng = new Rng(42);
 const a = [rng.next(), rng.next(), rng.next()];
@@ -52,7 +53,7 @@ check('biome diversity (water/plains/mountains exist)',
 
 const world = new CampaignWorld(1071);
 check('11 settlements', world.settlements.length === 11);
-check('7 initial parties', world.parties.length === 7);
+check('15 initial parties (player + 3 bandits + 10 lords + caravan)', world.parties.length === 15);
 check('player has 8 recruits', partySize(world.playerParty) === 8);
 check('settlements on land', world.settlements.every((s) => !world.terrain.isWater(s.pos.x, s.pos.y)));
 check('clock starts 1 Spring 1071', world.clock.dateLabel === '1 Spring 1071');
@@ -104,6 +105,7 @@ function fakeParty(id: number): Party {
     pos: { x: 0, y: 0 }, prevPos: { x: 0, y: 0 }, target: null, path: null, pathIndex: 0,
     troops: [{ troopId: 'looter', count: 12, xp: 0 }], prisoners: [], wounded: [], inventory: {},
     gold: 0, morale: 50, leaderName: 'T', aiState: 'patrol', aiTimer: 0, encounterCooldown: 0, speedCache: 0,
+    personality: null, objective: null,
   };
 }
 const r1 = autoResolve(fakeParty(1), fakeParty(2), new Rng(7));
@@ -260,6 +262,59 @@ ww.playerParty.morale = 60;
 const m1 = ww.playerParty.morale;
 const rp = recruitPrisoners(ww, 'looter', 2);
 check('recruit bandit prisoners (morale -5)', rp.ok && ww.playerParty.morale === m1 - 5);
+
+const wl = new CampaignWorld(1071);
+check('10 AI lords spawned', wl.parties.filter((p) => p.kind === 'lord').length === 10);
+check('lords have personalities', wl.parties.filter((p) => p.kind === 'lord').every((p) => p.personality !== null));
+let ld = 0;
+while (wl.clock.dayIndex < 90 && ld++ < 4000) {
+  wl.advanceGameMinutes(60);
+  if (wl.pendingEncounter) wl.resolveEncounter('flee');
+}
+check('AI diplomacy: wars declared over 90 days', wl.log.some((l) => l.text.includes('declare war')));
+check('lords acted (raid/siege/engage/recruit states seen)', wl.log.some((l) => l.text.includes('raided') || l.text.includes('siege') || l.text.includes('captured')) || wl.parties.some((p) => p.kind === 'lord' && p.aiState !== 'patrol'));
+
+const wrd = new CampaignWorld(1071);
+const raider = wrd.parties.find((p) => p.kind === 'lord' && p.factionId === 0)!;
+const targetVillage = wrd.settlements.find((s) => s.factionId === 4 && s.kind === 'village')!;
+raider.objective = { kind: 'raid', sid: targetVillage.id, startDay: 0, hours: 0 };
+raider.pos = { x: targetVillage.pos.x + 1, y: targetVillage.pos.y };
+raider.prevPos = { ...raider.pos };
+const prosBefore = targetVillage.prosperity;
+for (let i = 0; i < 7; i++) wrd.advanceGameMinutes(60);
+check('raid damages village prosperity', targetVillage.prosperity <= prosBefore - 150 && targetVillage.raidedUntilDay >= wrd.clock.dayIndex);
+
+const wsg = new CampaignWorld(1071);
+const besieger = wsg.parties.find((p) => p.kind === 'lord' && p.factionId === 0)!;
+for (const t of besieger.troops) t.count *= 40;
+const castle = wsg.settlements.find((s) => s.factionId === 4 && s.kind === 'castle')!;
+siegeAssault(wsg, besieger, castle);
+check('overwhelming siege captures settlement', castle.factionId === 0 && wsg.log.some((l) => l.text.includes('captured')));
+
+const wmc = new CampaignWorld(1071);
+wmc.player.mercenaryOf = 1;
+wmc.factionGold[1] = 1000;
+const mg0 = wmc.player.gold;
+dailyDiplomacy(wmc);
+check('mercenary contract pays daily', wmc.player.gold > mg0);
+
+const wff = new CampaignWorld(1071);
+wff.player.vassalOf = 2;
+wff.player.renown = 250;
+wff.playerRelations[2] = 40;
+const fief = grantFief(wff, 2);
+check('fief granted to player', fief !== null && fief.factionId === -1);
+const fg0 = wff.player.gold;
+dailyEconomy(wff);
+check('player fief pays taxes', wff.player.gold > fg0);
+
+const whs = new CampaignWorld(1071);
+whs.playerWars[0] = true;
+const lord0 = whs.parties.find((p) => p.kind === 'lord' && p.factionId === 0)!;
+check('player war makes lords hostile', whs.hostile(whs.playerParty, lord0));
+whs.playerWars[3] = true;
+whs.playerWarDays[3] = 40;
+check('peace offer accepted after long war', playerOfferPeace(whs, 3) && !whs.playerWars[3]);
 
 if (failures > 0) {
   console.error(`smoke: ${failures} failure(s)`);
