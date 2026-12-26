@@ -15,10 +15,7 @@ npm run smoke      # headless simulation test (no browser needed)
 
 Deploy: GitHub Pages via `.github/workflows/pages.yml` (auto on push to main) → https://s1po0.github.io/Kurd-dark-/ · Android APK via `.github/workflows/android-apk.yml` (workflow_dispatch, see `android/README.md`).
 
-## Controls
-
-**Campaign:** tap map = move · tap party/settlement = info · drag = pan · wheel/pinch = zoom · Space = pause · 1/2/4 = speed · ☰ = menu (save/load/settings) · settlement panel → ⚖ Trade / recruit · party panel → upgrades / prisoners · lord encounter → 🗣 Parley
-**Battle:** WASD/arrows or touch stick = move lord · LMB/Hit = attack · RMB/Block = block · 1/2/3 = group · Q charge · E hold · R advance · F follow · T retreat · G formation · Space pause
+> **Deploy requirement:** GitHub Pages on a free plan only serves **public** repositories. While this repo is private, the workflow builds green but `configure-pages` fails with "Resource not accessible by integration". To go live: repo **Settings → General → Danger Zone → Change repository visibility → Public**, then re-run the Pages workflow (Actions → pages → Run workflow). No code change is needed.
 
 ## Milestone Status
 
