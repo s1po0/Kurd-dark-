@@ -6,6 +6,7 @@ on:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,8 +17,14 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: android-actions/setup-android@v3
+        with:
+          # The legacy 'tools' package was removed from the SDK repository; install only what Gradle needs.
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
       - run: npm install --no-audit --no-fund
       - run: npm install -g @bubblewrap/cli
+      - run: npx playwright install chromium-headless-shell
+      - run: node scripts/make-icons.mjs
+      - run: npm run build
       - name: Generate signing key
         run: |
           keytool -genkeypair -v -keystore android.keystore -alias android \
@@ -26,7 +33,21 @@ jobs:
             -dname "CN=KurdCastle, OU=Game, O=Sipan, L=Zagros, C=IQ"
       - name: Prepare TWA manifest
         run: cp android/twa-manifest.json twa-manifest.json
-      - name: Build APK
+      - name: Point Bubblewrap at runner JDK and SDK
+        run: bubblewrap updateConfig --jdkPath="$JAVA_HOME" --androidSdkPath="$ANDROID_SDK_ROOT"
+      - name: Serve built PWA locally so icon downloads work before Pages is live
+        run: |
+          python3 -m http.server 8080 --directory dist &
+          sleep 1
+          sed -i 's#https://s1po0.github.io/Kurd-dark-/#http://127.0.0.1:8080/#g' twa-manifest.json
+      - name: Generate Android project from twa-manifest
+        run: bubblewrap update --skipVersionUpgrade
+      - name: Restore production URLs in manifest
+        run: cp android/twa-manifest.json twa-manifest.json
+      - name: Build APK and AppBundle
+        env:
+          BUBBLEWRAP_KEYSTORE_PASSWORD: android
+          BUBBLEWRAP_KEY_PASSWORD: android
         run: bubblewrap build --skipPwaValidation
       - name: Print assetlinks fingerprint
         run: |
@@ -39,4 +60,5 @@ jobs:
           name: kurdcastle-apk
           path: |
             app-release-signed.apk
+            app-release-bundle.aab
             fingerprint.txt

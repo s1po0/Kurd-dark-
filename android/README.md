@@ -20,5 +20,9 @@ The game ships as a Trusted Web Activity wrapping the GitHub Pages deployment.
 npm i -g @bubblewrap/cli
 cp android/twa-manifest.json twa-manifest.json
 keytool -genkeypair -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=KurdCastle"
-bubblewrap build --skipPwaValidation
+bubblewrap updateConfig --jdkPath="$JAVA_HOME" --androidSdkPath="$ANDROID_SDK_ROOT"
+bubblewrap update --skipVersionUpgrade   # generates the Gradle project from twa-manifest.json
+BUBBLEWRAP_KEYSTORE_PASSWORD=android BUBBLEWRAP_KEY_PASSWORD=android bubblewrap build --skipPwaValidation
 ```
+
+`update` downloads the launcher icons from `iconUrl`; if Pages is not live yet, serve `dist/` locally and point the icon URLs at it first (the CI workflow does exactly this).
