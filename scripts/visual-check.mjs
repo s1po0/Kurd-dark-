@@ -100,6 +100,15 @@ try {
   await sleep(400);
   await page.screenshot({ path: 'shot-party.png' });
 
+  await page.evaluate(() => {
+    const lord = window.__kurd.world.parties.find((p) => p.kind === 'lord');
+    window.__kurd.openParley(lord.id);
+  });
+  await sleep(600);
+  await page.screenshot({ path: 'shot-parley.png' });
+  await page.click('#pa-close');
+  await sleep(300);
+
   const canvasInfo = await page.evaluate(() => {
     const c = document.querySelector('canvas');
     if (!c) return null;
