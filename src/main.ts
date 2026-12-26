@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
 import { createScene } from './view/scene';
 import { CampaignWorld } from './campaign/world';
 import { buildTerrainView, worldToScene } from './view/terrainMesh';
@@ -9,11 +10,18 @@ import { createSky } from './view/sky';
 import { Hud } from './ui/hud';
 import { WORLD_SIZE } from './campaign/terrain';
 import { partySize } from './battle/autoResolve';
+import { BattleSim } from './battle/battleSim';
+import { forceFromParty, applyBattleResult, type AftermathSummary } from './battle/aftermath';
+import { BattleView } from './view/battleView';
+import { BattleHud } from './ui/battleHud';
+import type { Group, Formation } from './battle/formations';
+import { FACTIONS } from '../data/factions';
 
 const app = document.getElementById('app');
 const hudRoot = document.getElementById('hud');
 if (!app || !hudRoot) throw new Error('missing #app or #hud');
 const appEl: HTMLElement = app;
+const hudEl: HTMLElement = hudRoot;
 
 const world = new CampaignWorld(1071);
 const { renderer, scene, sun } = createScene(app);
@@ -22,15 +30,26 @@ const strategyCam = new StrategyCamera(appEl.clientWidth / appEl.clientHeight);
 const sunDir = new THREE.Vector3(0.5, 0.8, 0.3).normalize();
 scene.add(createSky(sunDir));
 
+THREE.Mesh.prototype.raycast = acceleratedRaycast;
 const terrainView = buildTerrainView(world.terrain, world.seed);
-scene.add(terrainView.group);
+terrainView.terrainMesh.geometry.boundsTree = new MeshBVH(terrainView.terrainMesh.geometry);
 const settlementViews = buildSettlementViews(world.settlements, world.terrain);
-for (const g of settlementViews.groups) scene.add(g);
 const partyView = new PartyView();
-scene.add(partyView.group);
+const campaignGroups: THREE.Object3D[] = [terrainView.group, ...settlementViews.groups, partyView.group];
+for (const g of campaignGroups) scene.add(g);
 
 const player = world.playerParty;
 strategyCam.centerOn(player.pos.x, player.pos.y);
+
+let mode: 'campaign' | 'battle' = 'campaign';
+let battleSim: BattleSim | null = null;
+let battleView: BattleView | null = null;
+let battleHud: BattleHud | null = null;
+let battleEnemyId = -1;
+let battleSpeed = 1;
+let battleAcc = 0;
+let endShown = false;
+let prevSpeed = 1;
 
 const hud = new Hud(hudRoot, world, {
   onSpeed: (s) => {
@@ -39,6 +58,10 @@ const hud = new Hud(hudRoot, world, {
   onFight: () => {
     world.resolveEncounter('fight');
     hud.hideEncounter();
+  },
+  onBattle: () => {
+    const enc = world.pendingEncounter;
+    if (enc) startBattle(enc.enemyId);
   },
   onFlee: () => {
     world.resolveEncounter('flee');
@@ -52,7 +75,91 @@ world.events.on('encounter', ({ enemyId }) => {
   if (enemy) hud.showEncounter(enemy);
 });
 
+const FORMATIONS: Formation[] = ['line', 'shieldwall', 'loose', 'circle'];
+
+function startBattle(enemyId: number): void {
+  const enemy = world.partyById(enemyId);
+  if (!enemy || mode === 'battle') return;
+  world.pendingEncounter = null;
+  hud.hideEncounter();
+  prevSpeed = world.clock.speed || 1;
+  world.clock.speed = 0;
+
+  const mid = { x: (player.pos.x + enemy.pos.x) / 2, y: (player.pos.y + enemy.pos.y) / 2 };
+  const biome = world.terrain.biomeAt(mid.x, mid.y);
+  const seed = world.rng.int(1, 2147483646);
+  battleSim = new BattleSim(
+    seed,
+    forceFromParty(player, 0x9a3b3b, true, world.player.skills.tactics, world.player.skills.leadership),
+    forceFromParty(enemy, FACTIONS[enemy.factionId]?.color ?? 0x777777, false, 0, 2),
+    biome,
+  );
+  battleEnemyId = enemyId;
+  battleView = new BattleView(battleSim);
+  battleView.terrainMesh.geometry.boundsTree = new MeshBVH(battleView.terrainMesh.geometry);
+  for (const g of campaignGroups) scene.remove(g);
+  scene.add(battleView.group);
+
+  battleHud = new BattleHud(battleSim, {
+    onOrder: (g, o) => battleSim?.setOrder(0, g, o),
+    onFormation: (g) => {
+      if (!battleSim) return;
+      const cur = battleSim.orders[0][g].formation;
+      const next = FORMATIONS[(FORMATIONS.indexOf(cur) + 1) % FORMATIONS.length];
+      battleSim.setFormation(0, g, next);
+    },
+    onSpeed: (s) => {
+      battleSpeed = s;
+    },
+    onAuto: () => {
+      if (!battleSim) return;
+      for (const g of ['inf', 'arch', 'cav'] as Group[]) battleSim.setOrder(0, g, 'charge');
+      let n = 0;
+      while (battleSim.status === 'running' && n++ < 6000) battleSim.tick();
+    },
+    onContinue: () => exitBattle(),
+    onStick: (mx, my) => {
+      if (battleSim) {
+        battleSim.playerInput.mx = -mx;
+        battleSim.playerInput.mz = -my;
+      }
+    },
+    onAttack: (down) => {
+      if (battleSim) battleSim.playerInput.attack = down;
+    },
+    onBlock: (down) => {
+      if (battleSim) battleSim.playerInput.block = down;
+    },
+  });
+  hudEl.style.display = 'none';
+  mode = 'battle';
+  battleSpeed = 1;
+  battleAcc = 0;
+  endShown = false;
+  strategyCam.distance = 26;
+  strategyCam.flip = true;
+  const pu = battleSim.units[battleSim.playerUnitId];
+  strategyCam.centerOn(pu.x + WORLD_SIZE / 2, pu.z + WORLD_SIZE / 2);
+  world.addLog(`Battle begins against ${enemy.name} on ${biome === 3 ? 'forest' : biome === 4 ? 'hills' : 'open'} ground.`);
+}
+
+function exitBattle(): void {
+  if (battleView) battleView.dispose();
+  if (battleHud) battleHud.dispose();
+  battleView = null;
+  battleHud = null;
+  battleSim = null;
+  for (const g of campaignGroups) scene.add(g);
+  hudEl.style.display = '';
+  mode = 'campaign';
+  world.clock.speed = prevSpeed;
+  strategyCam.distance = 48;
+  strategyCam.flip = false;
+  strategyCam.centerOn(player.pos.x, player.pos.y);
+}
+
 const raycaster = new THREE.Raycaster();
+(raycaster as unknown as { firstHitOnly: boolean }).firstHitOnly = true;
 const ndc = new THREE.Vector2();
 const canvas = renderer.domElement;
 
@@ -74,6 +181,10 @@ canvas.addEventListener('pointerdown', (e) => {
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+  }
+  if (mode === 'battle' && battleSim) {
+    if (e.button === 0) battleSim.playerInput.attack = true;
+    if (e.button === 2) battleSim.playerInput.block = true;
   }
 });
 
@@ -101,10 +212,15 @@ canvas.addEventListener('pointerup', (e) => {
   const p = pointers.get(e.pointerId);
   pointers.delete(e.pointerId);
   pinchDist = 0;
-  if (!p || p.moved || performance.now() - p.startT > 500) return;
+  if (mode === 'battle' && battleSim) {
+    if (e.button === 0) battleSim.playerInput.attack = false;
+    if (e.button === 2) battleSim.playerInput.block = false;
+  }
+  if (!p || p.moved || performance.now() - p.startT > 500 || mode !== 'campaign') return;
   handleTap(e.clientX, e.clientY);
 });
 
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   strategyCam.zoom(e.deltaY > 0 ? 1.12 : 0.89);
@@ -158,7 +274,27 @@ function handleTap(sx: number, sy: number): void {
   }
 }
 
+const keys = new Set<string>();
 window.addEventListener('keydown', (e) => {
+  keys.add(e.code);
+  if (mode === 'battle' && battleSim && battleHud) {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      battleSpeed = battleSpeed === 0 ? 1 : 0;
+    } else if (e.key === '1') battleHud.selectedGroup = 'inf';
+    else if (e.key === '2') battleHud.selectedGroup = 'arch';
+    else if (e.key === '3') battleHud.selectedGroup = 'cav';
+    else if (e.key === 'q') battleSim.setOrder(0, battleHud.selectedGroup, 'charge');
+    else if (e.key === 'e') battleSim.setOrder(0, battleHud.selectedGroup, 'hold');
+    else if (e.key === 'r') battleSim.setOrder(0, battleHud.selectedGroup, 'advance');
+    else if (e.key === 't') battleSim.setOrder(0, battleHud.selectedGroup, 'retreat');
+    else if (e.key === 'f') battleSim.setOrder(0, battleHud.selectedGroup, 'follow');
+    else if (e.key === 'g') {
+      const cur = battleSim.orders[0][battleHud.selectedGroup].formation;
+      battleSim.setFormation(0, battleHud.selectedGroup, FORMATIONS[(FORMATIONS.indexOf(cur) + 1) % FORMATIONS.length]);
+    }
+    return;
+  }
   if (e.code === 'Space') {
     e.preventDefault();
     world.clock.speed = world.clock.speed === 0 ? 1 : 0;
@@ -167,6 +303,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === '4') world.clock.speed = 4;
   else if (e.key === 'Escape') hud.clearSelection();
 });
+window.addEventListener('keyup', (e) => keys.delete(e.code));
 
 window.addEventListener('resize', () => {
   strategyCam.setAspect(appEl.clientWidth / appEl.clientHeight);
@@ -177,6 +314,52 @@ function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   const t = now / 1000;
+
+  if (mode === 'battle' && battleSim && battleView && battleHud) {
+    battleAcc += dt * battleSpeed;
+    let steps = 0;
+    while (battleAcc >= 0.1 && steps < 40 && battleSim.status === 'running') {
+      battleAcc -= 0.1;
+      battleSim.tick(0.1);
+      steps++;
+    }
+    if (battleSim.status === 'running') {
+      const inp = battleSim.playerInput;
+      let mx = inp.mx;
+      let mz = inp.mz;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) mz += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) mz -= 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) mx += 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) mx -= 1;
+      battleSim.playerInput.mx = mx;
+      battleSim.playerInput.mz = mz;
+    }
+    battleView.update(t);
+    battleHud.update(now);
+    const pu = battleSim.units[battleSim.playerUnitId];
+    if (pu && pu.state !== 'dead') {
+      strategyCam.target.x += (pu.x + WORLD_SIZE / 2 - strategyCam.target.x) * 0.08;
+      strategyCam.target.y += (pu.z + WORLD_SIZE / 2 - strategyCam.target.y) * 0.08;
+      strategyCam.apply();
+    }
+    if (battleSim.status === 'ended' && !endShown) {
+      endShown = true;
+      const enemy = world.partyById(battleEnemyId);
+      const result = battleSim.getResult();
+      if (enemy && result) {
+        const summary: AftermathSummary = applyBattleResult(world, enemy, result);
+        battleHud.showEnd(summary);
+      }
+    }
+    const cs = worldToScene(strategyCam.target.x, strategyCam.target.y);
+    sun.position.set(cs.x + 70, 110, cs.z + 35);
+    sun.target.position.set(cs.x, 0, cs.z);
+    sun.target.updateMatrixWorld();
+    renderer.render(scene, strategyCam.camera);
+    requestAnimationFrame(frame);
+    return;
+  }
+
   world.tickRealSeconds(dt);
   terrainView.update(t);
   for (const f of settlementViews.flags) f.update(t);
@@ -192,4 +375,12 @@ function frame(now: number): void {
 }
 requestAnimationFrame(frame);
 
-console.log(`KurdCastle M1: ${world.settlements.length} settlements, ${world.parties.length} parties, player troops ${partySize(player)}`);
+(window as unknown as { __kurd: unknown }).__kurd = {
+  world,
+  startBattle: (id?: number) => {
+    const enemy = id !== undefined ? world.partyById(id) : world.parties.find((p) => p.kind === 'bandit');
+    if (enemy) startBattle(enemy.id);
+  },
+};
+
+console.log(`KurdCastle M2: ${world.settlements.length} settlements, ${world.parties.length} parties, player troops ${partySize(player)}`);
