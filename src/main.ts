@@ -103,6 +103,7 @@ hud.selectedParty = player.id;
 function attachWorld(w: CampaignWorld): void {
   world = w;
   player = w.playerParty;
+  partyView.dispose();
   for (const g of campaignGroups) scene.remove(g);
   terrainView = buildTerrainView(w.terrain, w.seed);
   terrainView.terrainMesh.geometry.boundsTree = new MeshBVH(terrainView.terrainMesh.geometry);
@@ -449,6 +450,7 @@ function frame(now: number): void {
     if (pu && pu.state !== 'dead') {
       strategyCam.target.x += (pu.x + WORLD_SIZE / 2 - strategyCam.target.x) * 0.08;
       strategyCam.target.y += (pu.z + WORLD_SIZE / 2 - strategyCam.target.y) * 0.08;
+      strategyCam.groundY = battleSim.heightAt(pu.x, pu.z);
       strategyCam.apply();
     }
     if (battleSim.status === 'ended' && !endShown) {
@@ -473,6 +475,8 @@ function frame(now: number): void {
   terrainView.update(t, strategyCam.camera.position);
   for (const f of settlementViews.flags) f.update(t);
   partyView.update(world, world.interpolation, hud.selectedParty, world.visionRange(), t);
+  strategyCam.groundY = world.terrain.worldHeight(strategyCam.target.x, strategyCam.target.y);
+  strategyCam.apply();
   const cs = worldToScene(strategyCam.target.x, strategyCam.target.y);
   sun.position.set(cs.x + 70, 110, cs.z + 35);
   sun.target.position.set(cs.x, 0, cs.z);
@@ -505,6 +509,11 @@ requestAnimationFrame(frame);
     hud.selectedSettlement = null;
     hud.updatePanel();
   },
+  setCamDistance: (d: number) => {
+    strategyCam.distance = d;
+    strategyCam.apply();
+  },
+  setCamTarget: (x: number, y: number) => strategyCam.centerOn(x, y),
   startBattle: (id?: number) => {
     const enemy = id !== undefined ? world.partyById(id) : world.parties.find((p) => p.kind === 'bandit');
     if (enemy) startBattle(enemy.id);
