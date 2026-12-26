@@ -16,6 +16,8 @@ import { BattleView } from './view/battleView';
 import { BattleHud } from './ui/battleHud';
 import { TradePanel } from './ui/tradePanel';
 import { ParleyPanel } from './ui/parleyPanel';
+import { MainMenu, type Quality } from './ui/menu';
+import { restoreWorld, saveToSlot, AUTOSAVE_SLOT, type SaveData } from './core/save';
 import type { Group, Formation } from './battle/formations';
 import { FACTIONS } from '../data/factions';
 
@@ -25,7 +27,7 @@ if (!app || !hudRoot) throw new Error('missing #app or #hud');
 const appEl: HTMLElement = app;
 const hudEl: HTMLElement = hudRoot;
 
-const world = new CampaignWorld(1071);
+let world = new CampaignWorld(1071);
 const { renderer, scene, sun } = createScene(app);
 const strategyCam = new StrategyCamera(appEl.clientWidth / appEl.clientHeight);
 
@@ -33,14 +35,14 @@ const sunDir = new THREE.Vector3(0.5, 0.8, 0.3).normalize();
 scene.add(createSky(sunDir));
 
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
-const terrainView = buildTerrainView(world.terrain, world.seed);
+let terrainView = buildTerrainView(world.terrain, world.seed);
 terrainView.terrainMesh.geometry.boundsTree = new MeshBVH(terrainView.terrainMesh.geometry);
-const settlementViews = buildSettlementViews(world.settlements, world.terrain);
-const partyView = new PartyView();
-const campaignGroups: THREE.Object3D[] = [terrainView.group, ...settlementViews.groups, partyView.group];
+let settlementViews = buildSettlementViews(world.settlements, world.terrain);
+let partyView = new PartyView();
+let campaignGroups: THREE.Object3D[] = [terrainView.group, ...settlementViews.groups, partyView.group];
 for (const g of campaignGroups) scene.add(g);
 
-const player = world.playerParty;
+let player = world.playerParty;
 strategyCam.centerOn(player.pos.x, player.pos.y);
 
 let mode: 'campaign' | 'battle' = 'campaign';
@@ -91,13 +93,68 @@ const hud = new Hud(hudRoot, world, {
   },
   onTrade: (id) => openTrade(id),
   onParley: (id) => openParley(id),
+  onMenu: () => menu.show(),
 });
 hud.selectedParty = player.id;
 
-world.events.on('encounter', ({ enemyId }) => {
-  const enemy = world.partyById(enemyId);
-  if (enemy) hud.showEncounter(enemy);
+function attachWorld(w: CampaignWorld): void {
+  world = w;
+  player = w.playerParty;
+  for (const g of campaignGroups) scene.remove(g);
+  terrainView = buildTerrainView(w.terrain, w.seed);
+  terrainView.terrainMesh.geometry.boundsTree = new MeshBVH(terrainView.terrainMesh.geometry);
+  settlementViews = buildSettlementViews(w.settlements, w.terrain);
+  partyView = new PartyView();
+  campaignGroups = [terrainView.group, ...settlementViews.groups, partyView.group];
+  for (const g of campaignGroups) scene.add(g);
+  if (tradePanel) {
+    tradePanel.dispose();
+    tradePanel = null;
+  }
+  if (parleyPanel) {
+    parleyPanel.dispose();
+    parleyPanel = null;
+  }
+  hud.setWorld(w);
+  hud.selectedParty = player.id;
+  hud.selectedSettlement = null;
+  w.events.on('encounter', ({ enemyId }) => {
+    const enemy = w.partyById(enemyId);
+    if (enemy) hud.showEncounter(enemy);
+  });
+  w.events.on('dayPassed', () => {
+    saveToSlot(AUTOSAVE_SLOT, w);
+  });
+  strategyCam.centerOn(player.pos.x, player.pos.y);
+}
+
+function applyQuality(q: Quality): void {
+  renderer.setPixelRatio(q === 'low' ? 1 : q === 'medium' ? 1.5 : Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = q !== 'low';
+  sun.castShadow = q !== 'low';
+  scene.fog = new THREE.Fog(0xcfc4a8, 110, q === 'low' ? 260 : 430);
+  renderer.setSize(appEl.clientWidth, appEl.clientHeight);
+}
+
+const menu = new MainMenu(() => world, {
+  onNew: () => {
+    attachWorld(new CampaignWorld((Math.random() * 2147483646) | 0));
+    world.clock.speed = 1;
+    menu.hide();
+  },
+  onLoad: (d: SaveData) => {
+    attachWorld(restoreWorld(d));
+    menu.hide();
+  },
+  onQuality: applyQuality,
+  onClose: () => {
+    menu.hide();
+    if (world.clock.speed === 0) world.clock.speed = 1;
+  },
 });
+attachWorld(world);
+menu.show();
+world.clock.speed = 0;
 
 const FORMATIONS: Formation[] = ['line', 'shieldwall', 'loose', 'circle'];
 
@@ -301,6 +358,13 @@ function handleTap(sx: number, sy: number): void {
 const keys = new Set<string>();
 window.addEventListener('keydown', (e) => {
   keys.add(e.code);
+  if (menu.visible) {
+    if (e.key === 'Escape') {
+      menu.hide();
+      if (world.clock.speed === 0) world.clock.speed = 1;
+    }
+    return;
+  }
   if (mode === 'battle' && battleSim && battleHud) {
     if (e.code === 'Space') {
       e.preventDefault();
@@ -427,4 +491,4 @@ requestAnimationFrame(frame);
   },
 };
 
-console.log(`KurdCastle M5: ${world.settlements.length} settlements, ${world.parties.length} parties, player troops ${partySize(player)}`);
+console.log(`KurdCastle M6: ${world.settlements.length} settlements, ${world.parties.length} parties, player troops ${partySize(player)}`);

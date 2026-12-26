@@ -34,6 +34,9 @@ try {
 
   await page.goto('http://localhost:4173/', { waitUntil: 'networkidle' });
   await sleep(3500);
+  await page.screenshot({ path: 'shot-menu.png' });
+  await page.click('text=✦ New Game');
+  await sleep(1500);
   await page.screenshot({ path: 'shot-campaign.png' });
 
   const hudText = await page.textContent('#topbar');
@@ -107,6 +110,26 @@ try {
   await sleep(600);
   await page.screenshot({ path: 'shot-parley.png' });
   await page.click('#pa-close');
+  await sleep(300);
+
+  await page.evaluate(() => {
+    const w = window.__kurd.world;
+    if (w.pendingEncounter) w.resolveEncounter('flee');
+    w.clock.speed = 0;
+  });
+  await sleep(300);
+  await page.click('#btn-menu');
+  await sleep(400);
+  await page.click('text=💾 Save Game');
+  await sleep(300);
+  await page.click('#mn-body button:nth-child(1)');
+  await sleep(400);
+  const savedOk = await page.evaluate(() => localStorage.getItem('kurdcastle_save_0') !== null);
+  console.log('save slot 0 written:', savedOk);
+  await page.screenshot({ path: 'shot-save.png' });
+  await page.click('text=← Back');
+  await sleep(200);
+  await page.click('text=✕ Resume');
   await sleep(300);
 
   const canvasInfo = await page.evaluate(() => {
