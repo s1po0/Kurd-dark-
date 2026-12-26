@@ -7,6 +7,7 @@ export class StrategyCamera {
   target = new THREE.Vector2(WORLD_SIZE / 2, WORLD_SIZE / 2);
   distance = 48;
   flip = false;
+  groundY = 0;
   private polar = (55 * Math.PI) / 180;
 
   constructor(aspect: number) {
@@ -39,10 +40,10 @@ export class StrategyCamera {
 
   apply(): void {
     const s = worldToScene(this.target.x, this.target.y);
-    const h = this.distance * Math.sin(this.polar);
+    const h = this.groundY + this.distance * Math.sin(this.polar);
     const d = this.distance * Math.cos(this.polar);
     this.camera.position.set(s.x, h, s.z + (this.flip ? -d : d));
-    this.camera.lookAt(s.x, 0, s.z);
+    this.camera.lookAt(s.x, this.groundY, s.z);
   }
 
   setAspect(aspect: number): void {

@@ -44,6 +44,20 @@ export function buildArcherBody(): THREE.BufferGeometry {
   ]);
 }
 
+export function buildSpear(): THREE.BufferGeometry {
+  return mergeParts([
+    cyl(0.025, 0.025, 1.9, 5, 0.32, 0.95, 0.05, WOOD),
+    cone(0.05, 0.22, 5, 0.32, 2.0, 0.05, STEEL),
+  ]);
+}
+
+export function buildBow(): THREE.BufferGeometry {
+  return mergeParts([
+    cyl(0.02, 0.02, 1.1, 5, 0.3, 1.0, 0.1, WOOD, 0, 0.2),
+    box(0.06, 0.5, 0.12, -0.22, 0.9, -0.14, 0x3a2f22),
+  ]);
+}
+
 export function buildHorse(): THREE.BufferGeometry {
   return mergeParts([
     box(0.34, 0.42, 1.0, 0, 0.78, 0, HORSE),
