@@ -26,6 +26,7 @@ jobs:
       - run: npx playwright install chromium-headless-shell
       - run: npm run assets
       - run: npm run bake:trees
+      - run: npm run bake:vat
       - run: node scripts/make-icons.mjs
       - run: npm run build
       # GITHUB_TOKEN may not create Pages sites (actions/configure-pages#40);

@@ -26,7 +26,6 @@
     { "id": "clay_roof_tiles_02_nor", "kind": "tex", "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_roof_tiles_02/clay_roof_tiles_02_nor_gl_1k.jpg", "out": "tex/clay_roof_tiles_02_nor.webp", "license": "CC0-1.0", "source": "Poly Haven" },
     { "id": "clay_roof_tiles_02_rough", "kind": "tex", "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_roof_tiles_02/clay_roof_tiles_02_rough_1k.jpg", "out": "tex/clay_roof_tiles_02_rough.webp", "license": "CC0-1.0", "source": "Poly Haven" },
     { "id": "char_body", "kind": "glb", "url": "https://raw.githubusercontent.com/kblood/CharacterCreator/master/output/base_body.glb", "out": "char/body.glb", "license": "CC0-1.0", "source": "MakeHuman system assets via kblood/CharacterCreator output (CC0 generated data)", "resize": 1024 },
-    { "id": "char_hair", "kind": "glb", "url": "https://raw.githubusercontent.com/kblood/CharacterCreator/master/output/hair_short02.glb", "out": "char/hair.glb", "license": "CC0-1.0", "source": "MakeHuman system assets via kblood/CharacterCreator output (CC0 generated data)", "resize": 512 },
-    { "id": "armor_knight", "kind": "glb", "url": "https://stuffin3d.com/assets/knight-breastplate.glb", "out": "char/armor.glb", "license": "CC0-1.0", "source": "Stuffin3D (AI-assisted, disclosed; cleaned in Blender)", "resize": 512 }
+    { "id": "char_hair", "kind": "glb", "url": "https://raw.githubusercontent.com/kblood/CharacterCreator/master/output/hair_short02.glb", "out": "char/hair.glb", "license": "CC0-1.0", "source": "MakeHuman system assets via kblood/CharacterCreator output (CC0 generated data)", "resize": 512 }
   ]
 }

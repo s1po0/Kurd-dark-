@@ -1,0 +1,98 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>vat bake</title></head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { loadCharacterBase, armySourceMeshes, buildArmyGeometry, buildGearParts, poseRig, DEFAULT_APPEARANCE, applyAppearance } from '/src/view/characters.ts';
+window.__errs = [];
+window.addEventListener('error', (e) => window.__errs.push(String(e.message)));
+window.__ready = false;
+(async () => {
+  const base = await loadCharacterBase();
+  applyAppearance(base.template, DEFAULT_APPEARANCE);
+  const { geometry } = buildArmyGeometry(base);
+  const meshes = armySourceMeshes(base);
+  const bones = new Map();
+  let skeleton = null;
+  base.template.traverse((o) => {
+    if (o.isBone) bones.set(o.name, o);
+    if (o.isSkinnedMesh && !skeleton) skeleton = o.skeleton;
+  });
+  const count = geometry.attributes.position.count;
+  const joints = new Uint16Array(count * 4);
+  const weights = new Float32Array(count * 4);
+  const bindM = [];
+  const bindInv = [];
+  let off = 0;
+  for (const m of meshes) {
+    const g = m.geometry;
+    const n = g.attributes.position.count;
+    joints.set(g.attributes.skinIndex.array.subarray(0, n * 4), off * 4);
+    weights.set(g.attributes.skinWeight.array.subarray(0, n * 4), off * 4);
+    for (let i = 0; i < n; i++) {
+      bindM.push(m.bindMatrix);
+      bindInv.push(m.bindMatrixInverse);
+    }
+    off += n;
+  }
+  const ident = new THREE.Matrix4();
+  for (const part of buildGearParts(base, true)) {
+    const n = part.geometry.attributes.position.count;
+    const bi = skeleton.bones.indexOf(bones.get(part.bone));
+    for (let i = 0; i < n; i++) {
+      joints[(off + i) * 4] = bi;
+      weights[(off + i) * 4] = 1;
+      bindM.push(ident);
+      bindInv.push(ident);
+    }
+    off += n;
+  }
+  const WALK = 16, ATK = 8, FRAMES = WALK + ATK, WIDTH = 4096;
+  const rowsPerFrame = Math.ceil(count / WIDTH);
+  const HEIGHT = rowsPerFrame * FRAMES;
+  const data = new Uint16Array(WIDTH * HEIGHT * 4);
+  const pos = geometry.attributes.position;
+  const acc = new THREE.Matrix4();
+  const tm = new THREE.Matrix4();
+  const v = new THREE.Vector3();
+  const bm = skeleton.boneMatrices;
+  for (let f = 0; f < FRAMES; f++) {
+    if (f < WALK) poseRig(bones, { phase: (f / WALK) * Math.PI * 2, move: 1, attack: 0, block: 0, t: 0 });
+    else poseRig(bones, { phase: 0, move: 0, attack: (f - WALK) / ATK, block: 0, t: 0 });
+    base.template.updateMatrixWorld(true);
+    skeleton.update();
+    for (let i = 0; i < count; i++) {
+      const ae = acc.elements;
+      for (let k = 0; k < 16; k++) ae[k] = 0;
+      for (let j = 0; j < 4; j++) {
+        const w = weights[i * 4 + j];
+        if (w <= 0) continue;
+        tm.fromArray(bm, joints[i * 4 + j] * 16).multiplyScalar(w);
+        const te = tm.elements;
+        for (let k = 0; k < 16; k++) ae[k] += te[k];
+      }
+      acc.premultiply(bindInv[i]).multiply(bindM[i]);
+      v.fromBufferAttribute(pos, i).applyMatrix4(acc);
+      const texel = (i % WIDTH) + (Math.floor(i / WIDTH) + f * rowsPerFrame) * WIDTH;
+      data[texel * 4] = THREE.DataUtils.toHalfFloat(v.x);
+      data[texel * 4 + 1] = THREE.DataUtils.toHalfFloat(v.y);
+      data[texel * 4 + 2] = THREE.DataUtils.toHalfFloat(v.z);
+      data[texel * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
+    }
+  }
+  const bytes = new Uint8Array(data.buffer);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+  window.__vat = {
+    b64: btoa(bin),
+    meta: { verts: count, width: WIDTH, height: HEIGHT, rowsPerFrame, walk: WALK, attack: ATK, attackStart: WALK },
+  };
+  window.__ready = true;
+})().catch((e) => {
+  window.__errs.push(String((e && e.stack) || e));
+  window.__ready = true;
+});
+</script>
+</body>
+</html>

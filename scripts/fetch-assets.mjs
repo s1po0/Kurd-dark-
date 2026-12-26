@@ -46,4 +46,11 @@ for (const a of manifest.assets) {
   }
   console.log(`  -> ${a.out} (${statSync(out).size} bytes)`);
 }
+const dracoSrc = path.join(root, 'node_modules/three/examples/jsm/libs/draco/gltf');
+const dracoOut = path.join(outDir, 'draco');
+mkdirSync(dracoOut, { recursive: true });
+for (const f of ['draco_decoder.js', 'draco_decoder.wasm', 'draco_wasm_wrapper.js']) {
+  copyFileSync(path.join(dracoSrc, f), path.join(dracoOut, f));
+}
+console.log('draco decoder copied to public/assets/draco/');
 console.log('assets ready in public/assets/');

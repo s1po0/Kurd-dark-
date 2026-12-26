@@ -1,6 +1,5 @@
 {
   "name": "kurdcastle-banners-of-zagros",
-  "private": true,
   "version": "0.1.0",
   "type": "module",
   "description": "Bannerlord-style medieval strategy/action game — Kurdish dynasties, Zagros frontier. TypeScript + Three.js.",
@@ -11,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "smoke": "tsx scripts/smoke.ts",
     "assets": "node scripts/fetch-assets.mjs",
-    "bake:trees": "node scripts/bake-trees.mjs"
+    "bake:trees": "node scripts/bake-trees.mjs",
+    "bake:vat": "node scripts/bake-vat.mjs"
   },
   "dependencies": {
     "three": "^0.170.0",
