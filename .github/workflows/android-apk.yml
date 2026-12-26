@@ -44,14 +44,19 @@ jobs:
         run: |
           mkdir -p "$HOME/.bubblewrap"
           printf '{"jdkPath":"%s","androidSdkPath":"%s"}\n' "$JAVA_HOME" "$ANDROID_SDK_ROOT" > "$HOME/.bubblewrap/config.json"
-      - name: Serve built PWA locally so icon downloads work before Pages is live
+      - name: Serve built PWA locally under the same /Kurd-dark-/ path (manifest + icons)
         run: |
-          python3 -m http.server 8080 --directory dist &
+          mkdir -p .pwaroot
+          ln -sfn dist .pwaroot/Kurd-dark-
+          python3 -m http.server 8080 --directory .pwaroot &
           sleep 1
-          # Only icon URLs go local; webManifestUrl/fullScopeUrl stay production (embedded in the APK).
-          sed -i '/IconUrl/s#https://s1po0.github.io/Kurd-dark-/#http://127.0.0.1:8080/#g' twa-manifest.json
+          sed -i 's#https://s1po0.github.io#http://127.0.0.1:8080#g' twa-manifest.json
       - name: Generate Android project from twa-manifest
         run: bubblewrap update --skipVersionUpgrade
+      - name: Restore production host in generated project (paths already match production)
+        run: |
+          grep -rl --include='*.gradle' --include='*.xml' --include='*.properties' '127.0.0.1:8080' . \
+            | xargs -r sed -i 's#http://127.0.0.1:8080#https://s1po0.github.io#g'
       - name: Build APK and AppBundle
         env:
           BUBBLEWRAP_KEYSTORE_PASSWORD: android
