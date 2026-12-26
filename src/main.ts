@@ -18,6 +18,8 @@ import { TradePanel } from './ui/tradePanel';
 import { ParleyPanel } from './ui/parleyPanel';
 import { MainMenu, type Quality } from './ui/menu';
 import { restoreWorld, saveToSlot, AUTOSAVE_SLOT, type SaveData } from './core/save';
+import { initLang } from './ui/i18n';
+import { settings } from './core/settings';
 import type { Group, Formation } from './battle/formations';
 import { FACTIONS } from '../data/factions';
 
@@ -26,6 +28,7 @@ const hudRoot = document.getElementById('hud');
 if (!app || !hudRoot) throw new Error('missing #app or #hud');
 const appEl: HTMLElement = app;
 const hudEl: HTMLElement = hudRoot;
+initLang();
 
 let world = new CampaignWorld(1071);
 const { renderer, scene, sun } = createScene(app);
@@ -129,9 +132,18 @@ function attachWorld(w: CampaignWorld): void {
 }
 
 function applyQuality(q: Quality): void {
+  settings.quality = q;
   renderer.setPixelRatio(q === 'low' ? 1 : q === 'medium' ? 1.5 : Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = q !== 'low';
   sun.castShadow = q !== 'low';
+  const ms = q === 'high' ? 2048 : 1024;
+  if (sun.shadow.mapSize.x !== ms) {
+    sun.shadow.mapSize.set(ms, ms);
+    if (sun.shadow.map) {
+      sun.shadow.map.dispose();
+      sun.shadow.map = null;
+    }
+  }
   scene.fog = new THREE.Fog(0xcfc4a8, 110, q === 'low' ? 260 : 430);
   renderer.setSize(appEl.clientWidth, appEl.clientHeight);
 }
@@ -410,6 +422,7 @@ function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   const t = now / 1000;
+  if (dt > 0) settings.fps = settings.fps * 0.92 + (1 / dt) * 0.08;
 
   if (mode === 'battle' && battleSim && battleView && battleHud) {
     battleAcc += dt * battleSpeed;
@@ -472,7 +485,13 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 (window as unknown as { __kurd: unknown }).__kurd = {
-  world,
+  get world() {
+    return world;
+  },
+  settings,
+  get fps() {
+    return Math.round(settings.fps);
+  },
   openTrade: (id: number) => openTrade(id),
   openParley: (id: number) => openParley(id),
   selectSettlement: (id: number) => {
@@ -491,4 +510,10 @@ requestAnimationFrame(frame);
   },
 };
 
-console.log(`KurdCastle M6: ${world.settlements.length} settlements, ${world.parties.length} parties, player troops ${partySize(player)}`);
+console.log(`KurdCastle M8: ${world.settlements.length} settlements, ${world.parties.length} parties, player troops ${partySize(player)}`);
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {
+    /* offline cache optional */
+  });
+}
