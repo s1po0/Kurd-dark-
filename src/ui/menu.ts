@@ -1,5 +1,6 @@
 import type { CampaignWorld } from '../campaign/world';
 import { MANUAL_SLOTS, AUTOSAVE_SLOT, slotInfo, saveToSlot, loadFromSlot, exportSaveJson, importSaveJson, type SaveData } from '../core/save';
+import { localize, getLang, setLang, onLangChange } from './i18n';
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -34,12 +35,13 @@ export class MainMenu {
       </div>`;
     document.body.appendChild(this.el);
     this.body = this.el.querySelector('#mn-body')!;
+    onLangChange(() => this.render());
     this.render();
   }
 
   private btn(label: string, fn: () => void, enabled = true, accent = false): void {
     const b = document.createElement('button');
-    b.textContent = label;
+    b.textContent = localize(label);
     b.disabled = !enabled;
     b.style.cssText = `padding:9px 14px;background:${accent ? '#8a6a2f' : enabled ? '#3a2f1e' : '#2a2418'};color:${enabled ? '#e8dcc8' : '#6a5f4a'};border:1px solid #5a4a30;border-radius:6px;font-size:14px;text-align:left`;
     b.addEventListener('click', fn);
@@ -112,6 +114,9 @@ export class MainMenu {
         this.render();
       });
     } else {
+      this.btn(`🌐 ${localize('Language')}: ${getLang() === 'en' ? 'English' : 'کوردی'}`, () => {
+        setLang(getLang() === 'en' ? 'ku' : 'en');
+      });
       for (const q of ['low', 'medium', 'high'] as Quality[]) {
         this.btn(`${this.quality === q ? '●' : '○'} Graphics: ${q}`, () => {
           this.quality = q;
