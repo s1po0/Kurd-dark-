@@ -38,6 +38,7 @@ Deploy: GitHub Pages via `.github/workflows/pages.yml` (auto on push to main) �
 | M9 | CC0 asset pipeline (pinned manifest, CI fetch, draco/webp, tree baker) | ✅ done | 5665f08 |
 | M10 | Realistic-medieval world (PBR ground/buildings, castle details, trees+grass, Sky/IBL) | ✅ done | eb4e333 |
 | M11 | Realistic humans (CC0 body/hair + morphs, plate & cloth kit, procedural poses, VAT-baked instanced armies) | ✅ done | 6d74393 |
+| M11c | Character creator (3D preview, morph sliders, swatches) + save v2 with v1 migration | ✅ done | 5a59498 |
 
 ## Design
 
