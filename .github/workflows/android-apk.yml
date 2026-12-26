@@ -1,0 +1,42 @@
+name: Build Android APK (TWA)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - run: npm install --no-audit --no-fund
+      - run: npm install -g @bubblewrap/cli
+      - name: Generate signing key
+        run: |
+          keytool -genkeypair -v -keystore android.keystore -alias android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass android -keypass android \
+            -dname "CN=KurdCastle, OU=Game, O=Sipan, L=Zagros, C=IQ"
+      - name: Prepare TWA manifest
+        run: cp android/twa-manifest.json twa-manifest.json
+      - name: Build APK
+        run: bubblewrap build --skipPwaValidation
+      - name: Print assetlinks fingerprint
+        run: |
+          keytool -list -v -keystore android.keystore -storepass android -alias android \
+            | grep SHA256 | sed 's/.*SHA256: //' > fingerprint.txt
+          cat fingerprint.txt
+          echo "Paste this SHA256 into public/.well-known/assetlinks.json and redeploy Pages."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kurdcastle-apk
+          path: |
+            app-release-signed.apk
+            fingerprint.txt
