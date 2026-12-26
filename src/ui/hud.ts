@@ -5,6 +5,7 @@ import { partySize, partyPower } from '../battle/autoResolve';
 import { FACTIONS } from '../../data/factions';
 import { troop } from '../../data/troops';
 import { worldToScene } from '../view/terrainMesh';
+import { recruit, upgradeStack, sellPrisoners, recruitPrisoners, dailyWage, partyCap, effectiveSize, stackCount } from '../troops/party';
 
 export interface HudCallbacks {
   onSpeed: (speed: number) => void;
@@ -26,6 +27,7 @@ export class Hud {
   private settlementLabels = new Map<number, HTMLElement>();
   private partyLabels = new Map<number, HTMLElement>();
   private lastStats = 0;
+  private lastPanelHtml = '';
   selectedParty: number | null = null;
   selectedSettlement: number | null = null;
 
@@ -81,8 +83,23 @@ export class Hud {
     this.root.querySelector('#btn-battle')!.addEventListener('click', () => this.cb.onBattle());
     this.root.querySelector('#btn-flee')!.addEventListener('click', () => this.cb.onFlee());
     this.panelEl.addEventListener('click', (e) => {
-      if ((e.target as HTMLElement).id === 'btn-trade' && this.selectedSettlement !== null) {
+      const id = (e.target as HTMLElement).id;
+      if (id === 'btn-trade' && this.selectedSettlement !== null) {
         this.cb.onTrade(this.selectedSettlement);
+      } else if (id.startsWith('up-')) {
+        const parts = id.split('-');
+        upgradeStack(this.world, parts[1], parts[2]);
+        this.updatePanel();
+      } else if (id === 'sell-all') {
+        sellPrisoners(this.world);
+        this.updatePanel();
+      } else if (id.startsWith('pr-')) {
+        recruitPrisoners(this.world, id.slice(3), 5);
+        this.updatePanel();
+      } else if (id.startsWith('rp-') && this.selectedSettlement !== null) {
+        const parts = id.split('-');
+        recruit(this.world, this.selectedSettlement, parts[1], Number(parts[2]));
+        this.updatePanel();
       }
     });
 
@@ -185,37 +202,83 @@ export class Hud {
   }
 
   updatePanel(): void {
+    let html = '';
     if (this.selectedParty !== null) {
       const p = this.world.partyById(this.selectedParty);
       if (!p) {
         this.selectedParty = null;
         this.panelEl.style.display = 'none';
+        this.lastPanelHtml = '';
         return;
       }
       const faction = p.factionId >= 0 ? FACTIONS[p.factionId]?.name : 'Independent';
-      const troops = p.troops.map((s) => `${troop(s.troopId).name} ×${s.count}`).join('<br>');
-      this.panelEl.innerHTML = `<b style="color:#ffd76a">${p.name}</b> <span style="opacity:.7">(${faction})</span><br>
+      const isPlayer = p.kind === 'player';
+      html = `<b style="color:#ffd76a">${p.name}</b> <span style="opacity:.7">(${faction})</span><br>
         Leader: ${p.leaderName} · ${p.aiState}<br>
-        Morale: ${Math.round(p.morale)} · Troops: ${partySize(p)}<br>
-        <span style="font-size:12px">${troops || 'no troops'}</span>
-        ${p.kind === 'player' ? '<br><i style="font-size:11px;opacity:.7">Tap map to move</i>' : ''}`;
-      this.panelEl.style.display = 'block';
+        Morale: ${Math.round(p.morale)} · Troops: ${partySize(p)}<br>`;
+      if (isPlayer) {
+        html += `<span style="font-size:11px;opacity:.8">Wage ${dailyWage(p)}/day · Cap ${Math.ceil(effectiveSize(p))}/${partyCap(this.world)}</span><br>`;
+      }
+      html += `<span style="font-size:12px">`;
+      for (const s of p.troops) {
+        const def = troop(s.troopId);
+        html += `${def.name} ×${s.count}`;
+        if (isPlayer) {
+          html += ` <span style="opacity:.6">xp ${Math.floor(s.xp)}/${def.upgradeXp}</span>`;
+          if (s.xp >= def.upgradeXp && def.upgrades.length > 0) {
+            for (const u of def.upgrades) {
+              html += ` <button id="up-${s.troopId}-${u}" style="padding:1px 6px;background:#3a4a2f;color:#e8dcc8;border:1px solid #5a6a30;border-radius:4px;font-size:11px">→ ${troop(u).name}</button>`;
+            }
+          }
+        }
+        html += '<br>';
+      }
+      html += '</span>';
+      if (isPlayer) {
+        const wn = stackCount(p.wounded);
+        if (wn > 0) html += `<span style="font-size:12px;color:#e0b08f">🩹 Wounded: ${wn} (recovering)</span><br>`;
+        if (p.prisoners.length > 0) {
+          html += `<span style="font-size:12px">⛓ Prisoners:</span><br><span style="font-size:12px">`;
+          for (const s of p.prisoners) {
+            const def = troop(s.troopId);
+            html += `${def.name} ×${s.count}`;
+            if (def.culture === 'bandit') {
+              html += ` <button id="pr-${s.troopId}" style="padding:1px 6px;background:#4a3a5a;color:#e8dcc8;border:1px solid #6a5a7a;border-radius:4px;font-size:11px">recruit</button>`;
+            }
+            html += '<br>';
+          }
+          html += `</span><button id="sell-all" style="margin-top:4px;padding:3px 10px;background:#4a3a2a;color:#e8dcc8;border:1px solid #5a4a30;border-radius:4px;font-size:11px">Sell all</button><br>`;
+        }
+        html += `<i style="font-size:11px;opacity:.7">Tap map to move</i>`;
+      }
     } else if (this.selectedSettlement !== null) {
       const s = this.world.settlements[this.selectedSettlement];
       const faction = FACTIONS[s.factionId]?.name ?? '—';
       const garrison = s.garrison.reduce((a, g) => a + g.count, 0);
       const recruits = s.recruitPool.map((r) => `${troop(r.troopId).name} ×${r.count}`).join(', ') || 'none yet';
-      this.panelEl.innerHTML = `<b style="color:#ffd76a">${s.name}</b> <span style="opacity:.7">(${s.kind})</span><br>
+      let recruitBtns = '';
+      for (const r of s.recruitPool) {
+        recruitBtns += ` <button id="rp-${r.troopId}-1" style="padding:1px 6px;background:#3a4a2f;color:#e8dcc8;border:1px solid #5a6a30;border-radius:4px;font-size:11px">+1 (${troop(r.troopId).tier * 12}g)</button>`;
+        recruitBtns += ` <button id="rp-${r.troopId}-5" style="padding:1px 6px;background:#3a4a2f;color:#e8dcc8;border:1px solid #5a6a30;border-radius:4px;font-size:11px">+5</button>`;
+      }
+      html = `<b style="color:#ffd76a">${s.name}</b> <span style="opacity:.7">(${s.kind})</span><br>
         Faction: ${faction}<br>
         Prosperity: ${Math.round(s.prosperity)} · Food: ${Math.round(s.food)}<br>
         Garrison: ${garrison}<br>
         Produces: ${s.produces}<br>
-        Recruits: <span style="font-size:12px">${recruits}</span><br>
+        Recruits: <span style="font-size:12px">${recruits}</span>${recruitBtns}<br>
         <button id="btn-trade" style="margin-top:6px;padding:5px 14px;background:#3a4a2f;color:#e8dcc8;border:1px solid #5a6a30;border-radius:5px">⚖ Trade</button>`;
-      this.panelEl.style.display = 'block';
-    } else {
-      this.panelEl.style.display = 'none';
     }
+    if (html === '') {
+      this.panelEl.style.display = 'none';
+      this.lastPanelHtml = '';
+      return;
+    }
+    if (html !== this.lastPanelHtml) {
+      this.panelEl.innerHTML = html;
+      this.lastPanelHtml = html;
+    }
+    this.panelEl.style.display = 'block';
   }
 
   clearSelection(): void {

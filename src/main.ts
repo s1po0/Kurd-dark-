@@ -394,10 +394,20 @@ requestAnimationFrame(frame);
 (window as unknown as { __kurd: unknown }).__kurd = {
   world,
   openTrade: (id: number) => openTrade(id),
+  selectSettlement: (id: number) => {
+    hud.selectedSettlement = id;
+    hud.selectedParty = null;
+    hud.updatePanel();
+  },
+  selectParty: (id: number) => {
+    hud.selectedParty = id;
+    hud.selectedSettlement = null;
+    hud.updatePanel();
+  },
   startBattle: (id?: number) => {
     const enemy = id !== undefined ? world.partyById(id) : world.parties.find((p) => p.kind === 'bandit');
     if (enemy) startBattle(enemy.id);
   },
 };
 
-console.log(`KurdCastle M3: ${world.settlements.length} settlements, ${world.parties.length} parties, player troops ${partySize(player)}`);
+console.log(`KurdCastle M4: ${world.settlements.length} settlements, ${world.parties.length} parties, player troops ${partySize(player)}`);
