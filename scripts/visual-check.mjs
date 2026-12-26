@@ -42,6 +42,9 @@ try {
   await snap('shot-menu.png');
   await page.evaluate(() => window.__kurd.setQuality('low'));
   await page.click('text=✦ New Game');
+  await sleep(2500);
+  await snap('shot-creator.png');
+  await page.click('#cr-confirm');
   await sleep(1500);
   await snap('shot-campaign.png');
 

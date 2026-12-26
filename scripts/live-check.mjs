@@ -19,6 +19,11 @@ await page.screenshot({ path: 'shot-live-menu.png', timeout: 90000 });
 await page.evaluate(() => window.__kurd.setQuality('low'));
 await page.click('text=✦ New Game');
 await sleep(2500);
+const cr = await page.$('#cr-confirm');
+if (cr) {
+  await cr.click();
+  await sleep(2500);
+}
 await page.screenshot({ path: 'shot-live-campaign.png', timeout: 90000 });
 
 const hud = await page.textContent('#topbar');
