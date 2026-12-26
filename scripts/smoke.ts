@@ -5,6 +5,8 @@ import { Biome } from '../src/core/types';
 import { autoResolve, partySize } from '../src/battle/autoResolve';
 import { BattleSim, type BattleForce } from '../src/battle/battleSim';
 import { applyBattleResult } from '../src/battle/aftermath';
+import { priceOf, trade, cargoCap, cargoUsed, dailyEconomy } from '../src/economy/market';
+import { GOODS } from '../data/goods';
 import type { Party } from '../src/core/types';
 
 let failures = 0;
@@ -17,7 +19,7 @@ function check(name: string, cond: boolean): void {
   }
 }
 
-console.log('smoke: KurdCastle M2');
+console.log('smoke: KurdCastle M3');
 
 const rng = new Rng(42);
 const a = [rng.next(), rng.next(), rng.next()];
@@ -99,7 +101,7 @@ function fakeParty(id: number): Party {
   return {
     id, kind: 'bandit', name: 'Test', factionId: 5,
     pos: { x: 0, y: 0 }, prevPos: { x: 0, y: 0 }, target: null, path: null, pathIndex: 0,
-    troops: [{ troopId: 'looter', count: 12, xp: 0 }], prisoners: [],
+    troops: [{ troopId: 'looter', count: 12, xp: 0 }], prisoners: [], inventory: {},
     gold: 0, morale: 50, leaderName: 'T', aiState: 'patrol', aiTimer: 0, encounterCooldown: 0, speedCache: 0,
   };
 }
@@ -172,6 +174,39 @@ const survAfter = resA.survivors[0].reduce((a, s) => a + s.count, 0);
 check('aftermath applies survivors to party', partySize(wa.playerParty) === survAfter);
 check('aftermath summary consistent', sum.playerLosses === resA.losses[0] && sum.enemyLosses === resA.losses[1]);
 check('aftermath gold/renown move correctly', sum.playerWon ? wa.player.gold > goldBefore && wa.player.renown > 0 : wa.player.renown === 0);
+
+const we = new CampaignWorld(1071);
+const grainVillage = we.settlements.find((s) => s.produces === 'grain')!;
+const someTown = we.settlements.find((s) => s.kind === 'town')!;
+check('prices within clamp', GOODS.every((g) => {
+  const p = priceOf(grainVillage, g.id);
+  return p >= g.base * 0.4 && p <= g.base * 2.5;
+}));
+let gd = 0;
+while (we.clock.dayIndex < 30 && gd++ < 2000) {
+  we.advanceGameMinutes(60);
+  if (we.pendingEncounter) we.resolveEncounter('fight');
+}
+check('grain cheaper in producing village than town', priceOf(grainVillage, 'grain') < priceOf(someTown, 'grain'));
+check('faction taxes accumulate', we.factionGold[1] > 500);
+const pBefore = priceOf(grainVillage, 'grain');
+const gold0 = we.player.gold;
+const rb = trade(we, grainVillage.id, 'grain', 5);
+check('buy works (gold down, inventory up)', rb.ok && we.player.gold < gold0 && (we.player.inventory.grain ?? 0) === 5);
+check('buying raises local price', priceOf(grainVillage, 'grain') >= pBefore);
+we.player.gold = 100000;
+trade(we, grainVillage.id, 'grain', cargoCap(we) + 50);
+check('cargo cap enforced', cargoUsed(we) <= cargoCap(we));
+const invBeforeSell = we.player.inventory.grain ?? 0;
+const rs2 = trade(we, grainVillage.id, 'grain', -3);
+check('sell works (gold up, inventory down)', rs2.ok && (we.player.inventory.grain ?? 0) === invBeforeSell - 3);
+const starved = we.settlements[0];
+starved.food = -10;
+const pros0 = starved.prosperity;
+dailyEconomy(we);
+check('starvation decays prosperity', starved.prosperity < pros0);
+const caravan = we.parties.find((p) => p.kind === 'caravan');
+check('caravan traded or carries goods', !caravan || caravan.gold !== 800 || Object.values(caravan.inventory).some((n) => n > 0));
 
 if (failures > 0) {
   console.error(`smoke: ${failures} failure(s)`);

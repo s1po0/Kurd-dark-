@@ -14,6 +14,7 @@ import { BattleSim } from './battle/battleSim';
 import { forceFromParty, applyBattleResult, type AftermathSummary } from './battle/aftermath';
 import { BattleView } from './view/battleView';
 import { BattleHud } from './ui/battleHud';
+import { TradePanel } from './ui/tradePanel';
 import type { Group, Formation } from './battle/formations';
 import { FACTIONS } from '../data/factions';
 
@@ -50,6 +51,15 @@ let battleSpeed = 1;
 let battleAcc = 0;
 let endShown = false;
 let prevSpeed = 1;
+let tradePanel: TradePanel | null = null;
+
+function openTrade(settlementId: number): void {
+  if (tradePanel) tradePanel.dispose();
+  tradePanel = new TradePanel(world, settlementId, () => {
+    if (tradePanel) tradePanel.dispose();
+    tradePanel = null;
+  });
+}
 
 const hud = new Hud(hudRoot, world, {
   onSpeed: (s) => {
@@ -67,6 +77,7 @@ const hud = new Hud(hudRoot, world, {
     world.resolveEncounter('flee');
     hud.hideEncounter();
   },
+  onTrade: (id) => openTrade(id),
 });
 hud.selectedParty = player.id;
 
@@ -301,7 +312,12 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === '1') world.clock.speed = 1;
   else if (e.key === '2') world.clock.speed = 2;
   else if (e.key === '4') world.clock.speed = 4;
-  else if (e.key === 'Escape') hud.clearSelection();
+  else if (e.key === 'Escape') {
+    if (tradePanel) {
+      tradePanel.dispose();
+      tradePanel = null;
+    } else hud.clearSelection();
+  }
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 
@@ -377,10 +393,11 @@ requestAnimationFrame(frame);
 
 (window as unknown as { __kurd: unknown }).__kurd = {
   world,
+  openTrade: (id: number) => openTrade(id),
   startBattle: (id?: number) => {
     const enemy = id !== undefined ? world.partyById(id) : world.parties.find((p) => p.kind === 'bandit');
     if (enemy) startBattle(enemy.id);
   },
 };
 
-console.log(`KurdCastle M2: ${world.settlements.length} settlements, ${world.parties.length} parties, player troops ${partySize(player)}`);
+console.log(`KurdCastle M3: ${world.settlements.length} settlements, ${world.parties.length} parties, player troops ${partySize(player)}`);
