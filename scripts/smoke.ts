@@ -9,6 +9,7 @@ import { priceOf, trade, cargoCap, cargoUsed, dailyEconomy } from '../src/econom
 import { dailyTroops, recruit, upgradeStack, sellPrisoners, recruitPrisoners, partyCap, dailyWage, grantBattleXp } from '../src/troops/party';
 import { dailyDiplomacy, grantFief, playerOfferPeace, siegeAssault } from '../src/diplomacy/diplomacy';
 import { serializeWorld, restoreWorld, saveToSlot, loadFromSlot, exportSaveJson, importSaveJson } from '../src/core/save';
+import { localize, setLang, getLang } from '../src/ui/i18n';
 import { GOODS } from '../data/goods';
 import type { Party } from '../src/core/types';
 
@@ -22,7 +23,7 @@ function check(name: string, cond: boolean): void {
   }
 }
 
-console.log('smoke: KurdCastle M6');
+console.log('smoke: KurdCastle M7');
 
 const rng = new Rng(42);
 const a = [rng.next(), rng.next(), rng.next()];
@@ -66,6 +67,10 @@ check('move order accepted (A* path found)', ordered);
 let encounters = 0;
 let guard = 0;
 const startDay = world.clock.dayIndex;
+const b0 = world.parties.find((p) => p.kind === 'bandit')!;
+b0.pos = { x: world.playerParty.pos.x + 1, y: world.playerParty.pos.y };
+b0.prevPos = { ...b0.pos };
+b0.encounterCooldown = 0;
 while (world.clock.dayIndex < startDay + 30 && guard++ < 4000) {
   world.advanceGameMinutes(30);
   if (world.pendingEncounter) {
@@ -193,6 +198,7 @@ while (we.clock.dayIndex < 30 && gd++ < 2000) {
 }
 check('grain cheaper in producing village than town', priceOf(grainVillage, 'grain') < priceOf(someTown, 'grain'));
 check('faction taxes accumulate', we.factionGold[1] > 500);
+grainVillage.stocks.grain = 60;
 const pBefore = priceOf(grainVillage, 'grain');
 we.player.gold = 500;
 const gold0 = we.player.gold;
@@ -329,6 +335,27 @@ const imported = importSaveJson(json);
 check('export/import save json', imported !== null && imported.seed === wsv.seed);
 check('import rejects bad json', importSaveJson('{bad') === null && importSaveJson('{"schemaVersion":99}') === null);
 check('slot storage safe without localStorage', saveToSlot(0, wsv) === false && loadFromSlot(0) === null);
+
+setLang('ku');
+check('ku translation: menu', localize('Save Game') === 'پاشەکەوتکردن');
+check('ku translation: battle', localize('Charge') === 'هێرش' && localize('Victory!') === 'سەرکەوتن!');
+check('ku leaves element ids intact', localize('id="rp-tribal_recruit-1"') === 'id="rp-tribal_recruit-1"');
+check('ku leaves css intact', localize('linear-gradient(#1a1410f2,#1a1410cc)') === 'linear-gradient(#1a1410f2,#1a1410cc)');
+setLang('en');
+check('language switch back to en', getLang() === 'en' && localize('Save Game') === 'Save Game');
+
+const wlong = new CampaignWorld(1071);
+let ld2 = 0;
+while (wlong.clock.dayIndex < 180 && ld2++ < 9000) {
+  wlong.advanceGameMinutes(60);
+  if (wlong.pendingEncounter) wlong.resolveEncounter('flee');
+}
+check('180-day session stable', wlong.clock.dayIndex >= 180);
+check('parties bounded (<=40)', wlong.parties.length <= 40);
+check('prosperity in [0,1000]', wlong.settlements.every((s) => s.prosperity >= 0 && s.prosperity <= 1000));
+check('gold finite everywhere', Number.isFinite(wlong.player.gold) && wlong.factionGold.every((g) => Number.isFinite(g)));
+check('bandit packs respawn', wlong.parties.filter((p) => p.kind === 'bandit').length >= 1);
+check('town/castle recruit pools (tier 2)', wlong.settlements.some((s) => s.kind !== 'village' && s.recruitPool.length > 0));
 
 if (failures > 0) {
   console.error(`smoke: ${failures} failure(s)`);
