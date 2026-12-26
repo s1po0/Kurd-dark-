@@ -1,7 +1,8 @@
 import { CampaignWorld, type LogEntry } from '../campaign/world';
 import type { Party, Settlement, PlayerState, DipState } from './types';
+import { DEFAULT_APPEARANCE, type CharacterAppearance } from './appearance';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 export const AUTOSAVE_SLOT = 3;
 export const MANUAL_SLOTS = [0, 1, 2];
 
@@ -23,11 +24,13 @@ export interface SaveData {
   log: LogEntry[];
   pendingEncounter: { enemyId: number } | null;
   prevSpeed: number;
+  appearance: CharacterAppearance;
 }
 
-export function serializeWorld(w: CampaignWorld): SaveData {
+export function serializeWorld(w: CampaignWorld, appearance: CharacterAppearance = DEFAULT_APPEARANCE): SaveData {
   return {
     schemaVersion: SAVE_VERSION,
+    appearance: { ...appearance },
     seed: w.seed,
     clock: w.clock.serialize(),
     rngState: w.rng.getState(),
@@ -78,15 +81,25 @@ function storage(): Storage | null {
   }
 }
 
-export function saveToSlot(slot: number, w: CampaignWorld): boolean {
+export function saveToSlot(slot: number, w: CampaignWorld, appearance: CharacterAppearance = DEFAULT_APPEARANCE): boolean {
   const s = storage();
   if (!s) return false;
   try {
-    s.setItem(slotKey(slot), JSON.stringify(serializeWorld(w)));
+    s.setItem(slotKey(slot), JSON.stringify(serializeWorld(w, appearance)));
     return true;
   } catch {
     return false;
   }
+}
+
+function migrate(data: SaveData): SaveData | null {
+  if (data.schemaVersion === 1) {
+    return { ...data, schemaVersion: SAVE_VERSION, appearance: { ...DEFAULT_APPEARANCE } };
+  }
+  if (data.schemaVersion === SAVE_VERSION) {
+    return { ...data, appearance: data.appearance ?? { ...DEFAULT_APPEARANCE } };
+  }
+  return null;
 }
 
 export function loadFromSlot(slot: number): SaveData | null {
@@ -95,8 +108,7 @@ export function loadFromSlot(slot: number): SaveData | null {
   try {
     const raw = s.getItem(slotKey(slot));
     if (!raw) return null;
-    const data = JSON.parse(raw) as SaveData;
-    return data.schemaVersion === SAVE_VERSION ? data : null;
+    return migrate(JSON.parse(raw) as SaveData);
   } catch {
     return null;
   }
@@ -109,15 +121,15 @@ export function slotInfo(slot: number): { day: number; gold: number; date: strin
   return { day, gold: Math.floor(data.player.gold), date: `Day ${day}` };
 }
 
-export function exportSaveJson(w: CampaignWorld): string {
-  return JSON.stringify(serializeWorld(w));
+export function exportSaveJson(w: CampaignWorld, appearance: CharacterAppearance = DEFAULT_APPEARANCE): string {
+  return JSON.stringify(serializeWorld(w, appearance));
 }
 
 export function importSaveJson(json: string): SaveData | null {
   try {
     const data = JSON.parse(json) as SaveData;
-    if (data.schemaVersion !== SAVE_VERSION || typeof data.seed !== 'number' || !Array.isArray(data.parties)) return null;
-    return data;
+    if (typeof data.seed !== 'number' || !Array.isArray(data.parties)) return null;
+    return migrate(data);
   } catch {
     return null;
   }
