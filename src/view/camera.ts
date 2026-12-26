@@ -5,7 +5,7 @@ import { worldToScene } from './terrainMesh';
 export class StrategyCamera {
   readonly camera: THREE.PerspectiveCamera;
   target = new THREE.Vector2(WORLD_SIZE / 2, WORLD_SIZE / 2);
-  distance = 70;
+  distance = 48;
   private polar = (55 * Math.PI) / 180;
 
   constructor(aspect: number) {
@@ -21,7 +21,7 @@ export class StrategyCamera {
   }
 
   zoom(factor: number): void {
-    this.distance = Math.max(22, Math.min(190, this.distance * factor));
+    this.distance = Math.max(14, Math.min(170, this.distance * factor));
     this.apply();
   }
 
