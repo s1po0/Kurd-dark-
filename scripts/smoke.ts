@@ -59,6 +59,7 @@ check('15 initial parties (player + 3 bandits + 10 lords + caravan)', world.part
 check('player has 8 recruits', partySize(world.playerParty) === 8);
 check('settlements on land', world.settlements.every((s) => !world.terrain.isWater(s.pos.x, s.pos.y)));
 check('clock starts 1 Spring 1071', world.clock.dateLabel === '1 Spring 1071');
+check('clock starts 08:00', world.clock.timeOfDay === '08:00');
 
 const target = { ...world.settlements[3].pos };
 const ordered = world.orderMove(world.player.partyId, target);

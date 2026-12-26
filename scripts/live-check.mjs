@@ -24,6 +24,11 @@ if (cr) {
   await cr.click();
   await sleep(2500);
 }
+const ins = await page.$('#in-skip');
+if (ins) {
+  await ins.click();
+  await sleep(1500);
+}
 await page.screenshot({ path: 'shot-live-campaign.png', timeout: 90000 });
 
 const hud = await page.textContent('#topbar');
