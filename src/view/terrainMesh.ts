@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Terrain, GRID, CELL, WORLD_SIZE, HEIGHT_SCALE, WATER_LEVEL } from '../campaign/terrain';
-import { Biome } from '../core/types';
+import { Biome, type Settlement } from '../core/types';
 import { Rng } from '../core/rng';
 import { settings } from '../core/settings';
 import { mergeParts, cyl, cone, ico } from './geometry';
@@ -58,7 +58,9 @@ const C_SNOW = new THREE.Color(0xe9edf0);
 const C_ROCK = new THREE.Color(0x857c6e);
 const C_ROAD = new THREE.Color(0x8f7448);
 
-export function buildTerrainView(terrain: Terrain, seed: number): TerrainView {
+export function buildTerrainView(terrain: Terrain, seed: number, settlements: Settlement[] = []): TerrainView {
+  const clearOf = (wx: number, wy: number): boolean =>
+    !settlements.some((s) => Math.hypot(s.pos.x - wx, s.pos.y - wy) < (s.kind === 'castle' ? 17 : s.kind === 'town' ? 12 : 6));
   const group = new THREE.Group();
   const rng = new Rng(seed ^ 0xbeef);
   const dbg = ((window as unknown as { __pbrDebug?: Record<string, unknown> }).__pbrDebug ??= {
@@ -192,11 +194,16 @@ export function buildTerrainView(terrain: Terrain, seed: number): TerrainView {
   const broadleafCells: number[] = [];
   for (let i = 0; i < GRID * GRID; i++) {
     const b = terrain.biome[i];
+    const wx = (i % GRID) * CELL;
+    const wy = Math.floor(i / GRID) * CELL;
     if (b === Biome.Forest) {
-      if (rng.chance(0.3)) coniferCells.push(i);
-      else if (rng.chance(0.35)) broadleafCells.push(i);
+      if (rng.chance(0.3)) {
+        if (clearOf(wx, wy)) coniferCells.push(i);
+      } else if (rng.chance(0.35)) {
+        if (clearOf(wx, wy)) broadleafCells.push(i);
+      }
     } else if (b === Biome.Plains && rng.chance(0.015)) {
-      broadleafCells.push(i);
+      if (clearOf(wx, wy)) broadleafCells.push(i);
     }
   }
 
@@ -353,8 +360,13 @@ export function buildTerrainView(terrain: Terrain, seed: number): TerrainView {
   const rockCells: number[] = [];
   for (let i = 0; i < GRID * GRID; i++) {
     const b = terrain.biome[i];
-    if ((b === Biome.Mountains || b === Biome.Snow) && i % 3 === 0 && rng.chance(0.4)) rockCells.push(i);
-    else if (b === Biome.Hills && i % 4 === 0 && rng.chance(0.25)) rockCells.push(i);
+    const wx = (i % GRID) * CELL;
+    const wy = Math.floor(i / GRID) * CELL;
+    if ((b === Biome.Mountains || b === Biome.Snow) && i % 3 === 0 && rng.chance(0.4)) {
+      if (clearOf(wx, wy)) rockCells.push(i);
+    } else if (b === Biome.Hills && i % 4 === 0 && rng.chance(0.25)) {
+      if (clearOf(wx, wy)) rockCells.push(i);
+    }
   }
   const rocks = new THREE.InstancedMesh(
     new THREE.DodecahedronGeometry(0.85, 0),
