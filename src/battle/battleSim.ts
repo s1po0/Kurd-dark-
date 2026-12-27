@@ -16,6 +16,8 @@ export interface BattleForce {
   tactics: number;
   leadership: number;
   isPlayer: boolean;
+  /** Level of the hero who leads this force (1 if absent). */
+  heroLevel?: number;
 }
 
 export interface BattleUnit {
@@ -37,6 +39,20 @@ export interface BattleUnit {
   isPlayer: boolean;
   slot: number;
   facing: number;
+}
+
+export type HeroWeapon = 'sword' | 'spear' | 'bow';
+
+export const HERO_WEAPONS: Record<HeroWeapon, { range: number; arc: number; mul: number; cooldown: number; stamina: number }> = {
+  sword: { range: 2.4, arc: 0.3, mul: 1.2, cooldown: 0.7, stamina: 16 },
+  spear: { range: 3.3, arc: 0.75, mul: 1.1, cooldown: 1.0, stamina: 20 },
+  bow: { range: 30, arc: 0.97, mul: 0.8, cooldown: 1.5, stamina: 24 },
+};
+
+export interface BattleFx {
+  type: 'swing' | 'hit' | 'block' | 'die';
+  attacker: number;
+  target: number;
 }
 
 export interface GroupOrder {
@@ -109,7 +125,13 @@ export class BattleSim {
   orders: [Record<Group, GroupOrder>, Record<Group, GroupOrder>];
   status: 'running' | 'ended' = 'running';
   time = 0;
-  playerInput = { mx: 0, mz: 0, attack: false, block: false };
+  /** `aim` is the direction the player looks (radians, 0 = +z). */
+  playerInput: { mx: number; mz: number; attack: boolean; block: boolean; aim?: number; weapon?: HeroWeapon } = { mx: 0, mz: 0, attack: false, block: false };
+  /** Events for the view and sound layers; drained every frame, never read by the sim. */
+  fx: BattleFx[] = [];
+  /** Hero stamina, 0..100. Attacks spend it; it refills over time. */
+  stamina = 100;
+  private heroDamageMul = 1.3;
   playerUnitId = -1;
 
   private hash = new SpatialHash(2);
@@ -159,7 +181,9 @@ export class BattleSim {
         const si = slotIdx[u.group]++;
         const slot = slots[u.group][si] ?? { x: 0, z: side === 0 ? -45 : 45 };
         const isPlayer = side === 0 && force.isPlayer && id === 0;
-        const hpMul = isPlayer ? 1.5 : 1;
+        const level = force.heroLevel ?? 1;
+        const hpMul = isPlayer ? 1.5 + (level - 1) * 0.12 : 1;
+        if (isPlayer) this.heroDamageMul = 1.3 + (level - 1) * 0.08;
         this.units.push({
           id: id++,
           side,
@@ -293,20 +317,29 @@ export class BattleSim {
   private tickPlayer(u: BattleUnit, speed: number, dt: number): void {
     const inp = this.playerInput;
     const sp = speed * (inp.block ? 0.5 : 1);
+    if (inp.block && inp.aim !== undefined) u.facing = inp.aim;
     const len = Math.hypot(inp.mx, inp.mz);
     if (len > 0.01) {
       u.x += (inp.mx / len) * sp * dt;
       u.z += (inp.mz / len) * sp * dt;
-      u.facing = Math.atan2(inp.mx, inp.mz);
+      if (!inp.block) u.facing = Math.atan2(inp.mx, inp.mz);
     }
     u.x = Math.max(-HALF, Math.min(HALF, u.x));
     u.z = Math.max(-HALF, Math.min(HALF, u.z));
-    if (inp.attack && u.cooldown <= 0) {
-      const target = this.nearestEnemy(u, 2.2);
+    this.stamina = Math.min(100, this.stamina + dt * (inp.block ? 8 : 22));
+    const w = HERO_WEAPONS[inp.weapon ?? 'sword'];
+    if (inp.attack && u.cooldown <= 0 && this.stamina >= w.stamina) {
+      // Strike the closest enemy in front of where the player looks.
+      const aim = inp.aim ?? u.facing;
+      const target = this.frontEnemy(u, aim, w.range, w.arc);
+      u.facing = aim;
+      u.cooldown = w.cooldown;
+      this.stamina -= w.stamina;
       if (target >= 0) {
-        this.attack(u, this.units[target], 0);
-        u.cooldown = 0.9;
-      }
+        const foe = this.units[target];
+        u.facing = Math.atan2(foe.x - u.x, foe.z - u.z);
+        this.attack(u, foe, inp.weapon === 'bow' ? Math.hypot(foe.x - u.x, foe.z - u.z) : 0);
+      } else this.emit('swing', u.id, -1);
     }
     if (u.retarget <= 0) {
       u.target = this.nearestEnemy(u, 35);
@@ -428,24 +461,60 @@ export class BattleSim {
     return best;
   }
 
+  private frontEnemy(u: BattleUnit, aim: number, range: number, arc: number): number {
+    let best = -1;
+    let bestD = range;
+    for (const o of this.units) {
+      if (o.side === u.side || o.state === 'dead') continue;
+      const dx = o.x - u.x;
+      const dz = o.z - u.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= bestD || (dx * Math.sin(aim) + dz * Math.cos(aim)) < d * arc) continue;
+      best = o.id;
+      bestD = d;
+    }
+    return best;
+  }
+
+  private emit(type: BattleFx['type'], attacker: number, target: number): void {
+    this.fx.push({ type, attacker, target });
+    if (this.fx.length > 64) this.fx.shift();
+  }
+
   private attack(a: BattleUnit, d: BattleUnit, dist: number): void {
     const at = troop(a.troopId);
     const dt2 = troop(d.troopId);
-    const ranged = at.rangedDmg > 0 && dist > 3;
+    const weapon = a.isPlayer ? HERO_WEAPONS[this.playerInput.weapon ?? 'sword'] : null;
+    const ranged = a.isPlayer ? this.playerInput.weapon === 'bow' : at.rangedDmg > 0 && dist > 3;
     const skillA = at.tier * 3 + (a.isPlayer ? 4 : 0);
     const skillD = dt2.tier * 3;
     const shield = dt2.category === 'infantry' || dt2.category === 'spearman' ? 0.15 : 0;
     const rangePenalty = ranged ? Math.max(0, dist - 15) * 0.004 : 0;
     const crossbow = a.troopId.includes('crossbow') || a.troopId.includes('arbalest') ? 0.1 : 0;
     const hitChance = Math.max(0.15, Math.min(0.95, 0.55 + (skillA - skillD) * 0.02 - shield - rangePenalty + crossbow));
-    if (!this.rng.chance(hitChance)) return;
+    if (!this.rng.chance(hitChance)) {
+      this.emit('swing', a.id, d.id);
+      return;
+    }
 
-    const base = ranged ? at.rangedDmg : at.meleeDmg;
+    const base = ranged ? Math.max(at.rangedDmg, at.meleeDmg) : at.meleeDmg;
     const matrix = MATRIX[a.category][d.category];
-    const blockMul = d.isPlayer && this.playerInput.block ? 0.6 : 1;
-    const dmg = base * matrix * (1 - dt2.armor / (dt2.armor + 40)) * this.rng.range(0.85, 1.15) * blockMul * (a.isPlayer ? 1.3 : 1);
+    // A raised shield only covers the front.
+    const facingFoe = (a.x - d.x) * Math.sin(d.facing) + (a.z - d.z) * Math.cos(d.facing) > 0;
+    const blocked = d.isPlayer && this.playerInput.block && facingFoe;
+    const blockMul = blocked ? 0.25 : 1;
+    const dmg = base * matrix * (1 - dt2.armor / (dt2.armor + 40)) * this.rng.range(0.85, 1.15) * blockMul * (weapon ? this.heroDamageMul * weapon.mul : 1);
     d.hp -= dmg;
+    this.emit(blocked ? 'block' : 'hit', a.id, d.id);
+    if (!ranged && !blocked && d.hp > 0) {
+      const dx = d.x - a.x;
+      const dz = d.z - a.z;
+      const len = Math.hypot(dx, dz) || 1;
+      d.x = Math.max(-HALF, Math.min(HALF, d.x + (dx / len) * 0.25));
+      d.z = Math.max(-HALF, Math.min(HALF, d.z + (dz / len) * 0.25));
+    }
     if (d.hp <= 0) {
+      this.emit('die', a.id, d.id);
       d.state = 'dead';
       a.kills++;
       a.morale = Math.min(100, a.morale + 1);
