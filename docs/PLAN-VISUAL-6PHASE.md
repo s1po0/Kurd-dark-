@@ -234,3 +234,11 @@ Grading: keep `ACESFilmicToneMapping`; tune exposure only (±0.15) and fog color
 - **Draw-call/FPS impact:** zero new draw calls; texture fetches are one-time async loads (cached shared promises in `pbr.ts`, cloned per battle material: ~3 sets × 3 maps worst case, only the biome's set for terrain). PMREM environment already existed and is reused unchanged.
 - **Previous phases intact:** Phase 2 geometry/props unchanged (materials only); Phase 1 baseline paths preserved (low tier still plain vertex colours).
 - **Verify:** `npm run typecheck` green. Next: Phase 4 (reflections) only.
+
+## Phase 4 — Reflections Pass ✅ done (this commit)
+
+- **Changed:** `src/view/battleView.ts` only. Six damp-hollow patches added as a single `InstancedMesh` (CircleGeometry, scaled ellipses, seeded placement clear of the central lane) with `MeshPhysicalMaterial` (clearcoat 1, clearcoatRoughness 0.18, roughness 0.14, envMapIntensity 1.5, polygonOffset −1). Reflections come from the existing PMREM environment (`scene.ts`) — **no Reflector, no CubeCamera** (static-probe alternative not needed). Weapon/fallback shared material tuned to roughness 0.72 / metalness 0.22 / envMapIntensity 0.55 for a steel sheen; terrain envMapIntensity set to 0.35 so only the patches shine.
+- **Geometry/PBR/bloom/fog/rain/camera/sim:** untouched.
+- **Draw-call/FPS impact:** +1 draw call (all six patches in one instanced draw); no per-frame captures or allocations. Negligible FPS cost at all tiers; patches also render on low (cheap flat physical material, no env cost beyond the shared PMREM).
+- **Previous phases intact:** Phase 2 geometry and Phase 3 PBR sets unchanged; Phase 1 scene/env baseline reused as-is.
+- **Verify:** `npm run typecheck` green. Next: Phase 5 (emissive bloom) only.

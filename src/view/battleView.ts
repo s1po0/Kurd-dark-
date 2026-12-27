@@ -100,6 +100,7 @@ export class BattleView {
     // Phase 1 vertex-colour material exactly as before.
     const terrainPbr = basicPbrMaterial();
     terrainPbr.material.roughness = 0.95;
+    terrainPbr.material.envMapIntensity = 0.35;
     this.terrainMat = terrainPbr.material;
     if (settings.quality !== 'low') {
       const slug = sim.biome === Biome.Mountains || sim.biome === Biome.Snow || sim.biome === Biome.Hills
@@ -265,10 +266,46 @@ export class BattleView {
       }
       crates.castShadow = true;
       this.group.add(crates);
+
+      // Phase 4 (reflections): damp hollows as ONE InstancedMesh of flat
+      // clearcoat patches. Reflections come from the existing PMREM
+      // environment (scene.ts) — no Reflector, no per-frame CubeCamera.
+      const puddleGeo = new THREE.CircleGeometry(1, 20);
+      puddleGeo.rotateX(-Math.PI / 2);
+      const puddleMat = new THREE.MeshPhysicalMaterial({
+        color: 0x453d2f,
+        roughness: 0.14,
+        metalness: 0,
+        clearcoat: 1,
+        clearcoatRoughness: 0.18,
+        envMapIntensity: 1.5,
+        transparent: true,
+        opacity: 0.9,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+      });
+      const puddles = new THREE.InstancedMesh(puddleGeo, puddleMat, 6);
+      for (let k = 0; k < 6; k++) {
+        let x = 0;
+        let z = 0;
+        do {
+          x = rng.range(-44, 44);
+          z = rng.range(-48, 48);
+        } while (Math.abs(x) < 10 && Math.abs(z) < 26);
+        const sx = rng.range(2.2, 4.2);
+        const sz = sx * rng.range(0.5, 0.8);
+        this.pv.set(x, battleHeight(x, z, sim.seed, sim.biome) + 0.04, z);
+        this.sc.set(sx, 1, sz);
+        this.q.setFromEuler(new THREE.Euler(0, rng.next() * 6.28, 0));
+        this.m.compose(this.pv, this.q, this.sc);
+        puddles.setMatrixAt(k, this.m);
+      }
+      puddles.receiveShadow = true;
+      this.group.add(puddles);
     }
 
     const n = sim.units.length;
-    const std = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+    const std = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.22, envMapIntensity: 0.55 });
     this.spear = new THREE.InstancedMesh(buildSpear(), std(), n);
     this.bow = new THREE.InstancedMesh(buildBow(), std(), n);
     this.horse = new THREE.InstancedMesh(buildHorse(), std(), n);
