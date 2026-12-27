@@ -5,7 +5,8 @@ import { Rng } from '../core/rng';
 import { buildSpear, buildBow, buildHorse, buildSoldierBody, buildSoldierKit, buildArcherBody } from './soldiers';
 import { mergeParts, box, cyl, cone, ico } from './geometry';
 import { Flag } from './flags';
-import { unitCapPerSide } from '../core/settings';
+import { unitCapPerSide, settings } from '../core/settings';
+import { basicPbrMaterial, loadTexSet } from './pbr';
 import { loadCharacterBase, loadArmyAssets, HeroFigure, DEFAULT_APPEARANCE, type CharacterBase, type ArmyAssets, type Appearance } from './characters';
 
 const RES = 97;
@@ -13,6 +14,8 @@ const RES = 97;
 export class BattleView {
   readonly group = new THREE.Group();
   readonly terrainMesh: THREE.Mesh;
+  /** Phase 3: kept for Phase 6 wet-darkening adjustments. */
+  private terrainMat: THREE.MeshStandardMaterial;
   private army: THREE.InstancedMesh | null = null;
   private armyAssets: ArmyAssets | null = null;
   private aState: THREE.InstancedBufferAttribute | null = null;
@@ -57,6 +60,7 @@ export class BattleView {
     const step = FIELD_SIZE / (RES - 1);
     const positions = new Float32Array(RES * RES * 3);
     const colors = new Float32Array(RES * RES * 3);
+    const uvs = new Float32Array(RES * RES * 2);
     const indices: number[] = [];
     const base = new THREE.Color(
       sim.biome === Biome.Forest ? 0x4e6238 : sim.biome === Biome.Hills ? 0x7c7a4e : sim.biome === Biome.Mountains ? 0x8b8378 : sim.biome === Biome.Farmland ? 0x97934f : 0x77894a,
@@ -75,6 +79,8 @@ export class BattleView {
         colors[i * 3] = tmp.r;
         colors[i * 3 + 1] = tmp.g;
         colors[i * 3 + 2] = tmp.b;
+        uvs[i * 2] = gx / (RES - 1);
+        uvs[i * 2 + 1] = gy / (RES - 1);
       }
     }
     for (let gy = 0; gy < RES - 1; gy++) {
@@ -86,9 +92,39 @@ export class BattleView {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     geo.setIndex(indices);
     geo.computeVertexNormals();
-    this.terrainMesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+    // Phase 3 (PBR): CC0 set by biome through the shared pbr.ts pipeline.
+    // Cloned textures keep campaign repeats untouched; low quality keeps the
+    // Phase 1 vertex-colour material exactly as before.
+    const terrainPbr = basicPbrMaterial();
+    terrainPbr.material.roughness = 0.95;
+    this.terrainMat = terrainPbr.material;
+    if (settings.quality !== 'low') {
+      const slug = sim.biome === Biome.Mountains || sim.biome === Biome.Snow || sim.biome === Biome.Hills
+        ? 'rock_face'
+        : sim.biome === Biome.Farmland
+          ? 'brown_mud_02'
+          : 'aerial_grass_rock';
+      loadTexSet(slug)
+        .then((ts) => {
+          const clone = (t: THREE.Texture) => {
+            const c = t.clone();
+            c.wrapS = c.wrapT = THREE.RepeatWrapping;
+            c.repeat.set(24, 24);
+            c.needsUpdate = true;
+            return c;
+          };
+          const rough = clone(ts.roughnessMap);
+          terrainPbr.apply({ map: clone(ts.map), normalMap: clone(ts.normalMap), roughnessMap: rough });
+          terrainPbr.material.aoMap = rough;
+          terrainPbr.material.aoMapIntensity = 0.3;
+          terrainPbr.material.needsUpdate = true;
+        })
+        .catch(() => {});
+    }
+    this.terrainMesh = new THREE.Mesh(geo, this.terrainMat);
     this.terrainMesh.receiveShadow = true;
     this.group.add(this.terrainMesh);
 
@@ -137,11 +173,23 @@ export class BattleView {
     }
     if (rocky) {
       const rn = 70;
-      const rocks = new THREE.InstancedMesh(
-        new THREE.DodecahedronGeometry(0.7, 0),
-        new THREE.MeshStandardMaterial({ color: 0x7d776c, roughness: 1 }),
-        rn,
-      );
+      const rockPbr = basicPbrMaterial(0x9a948a);
+      rockPbr.material.roughness = 0.95;
+      if (settings.quality !== 'low') {
+        loadTexSet('rock_face')
+          .then((s) => {
+            const clone = (t: THREE.Texture) => {
+              const c = t.clone();
+              c.wrapS = c.wrapT = THREE.RepeatWrapping;
+              c.repeat.set(2, 2);
+              c.needsUpdate = true;
+              return c;
+            };
+            rockPbr.apply({ map: clone(s.map), normalMap: clone(s.normalMap), roughnessMap: clone(s.roughnessMap) });
+          })
+          .catch(() => {});
+      }
+      const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.7, 0), rockPbr.material, rn);
       for (let k = 0; k < rn; k++) {
         const x = rng.range(-58, 58);
         const z = rng.range(-58, 58);
@@ -197,11 +245,14 @@ export class BattleView {
         cyl(0.31, 0.31, 0.05, 7, 0.75, 0.55, 0.15, 0x3a2a20),
       ]);
       const crateCount = 16;
-      const crates = new THREE.InstancedMesh(
-        crateGeo,
-        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
-        crateCount,
-      );
+      const cratePbr = basicPbrMaterial();
+      cratePbr.material.roughness = 0.9;
+      if (settings.quality !== 'low') {
+        loadTexSet('wood_planks')
+          .then((ts) => cratePbr.apply(ts))
+          .catch(() => {});
+      }
+      const crates = new THREE.InstancedMesh(crateGeo, cratePbr.material, crateCount);
       for (let k = 0; k < crateCount; k++) {
         const x = (rng.next() < 0.5 ? -1 : 1) * rng.range(14, 30);
         const z = (rng.next() < 0.5 ? -1 : 1) * rng.range(32, 52);

@@ -226,3 +226,11 @@ Grading: keep `ACESFilmicToneMapping`; tune exposure only (±0.15) and fog color
 - **Draw-call/FPS impact:** +2 main-pass draw calls (stakes, crates); no per-frame allocation added; instance counts unchanged. Expected FPS impact negligible at medium (120/side cap), monitored by the existing governor.
 - **Previous phases intact:** Phase 1 docs/baseline unchanged; Task 1 fallback behaviour (fbBody/fbKit/fbArcher, `fallbackActive`, load-failure logging) preserved — same exports feed the same instanced meshes.
 - **Verify:** `npm run typecheck` green. Next: Phase 3 (PBR) only.
+
+## Phase 3 — PBR Textures Pass ✅ done (this commit)
+
+- **Changed:** `src/view/battleView.ts` only. Battle terrain now has a UV set and a `basicPbrMaterial` (map + normalMap + roughnessMap, aoMap = roughness clone at intensity 0.3) fed by the existing CC0 pipeline in `pbr.ts`: rock_face (mountains/snow/hills), brown_mud_02 (farmland), aerial_grass_rock (otherwise), cloned textures with repeat 24 so campaign repeats are untouched. Rocks use rock_face (repeat 2), Phase 2 crates use wood_planks. All loads are async with silent fallback to the Phase 1/2 vertex-colour materials, and are skipped entirely on low quality.
+- **Geometry/camera/fog/bloom/rain/sim:** untouched. Metalness map intentionally unused (metalness 0 terrain/rock/wood; plan reserved it for armor trim, no source set in the manifest).
+- **Draw-call/FPS impact:** zero new draw calls; texture fetches are one-time async loads (cached shared promises in `pbr.ts`, cloned per battle material: ~3 sets × 3 maps worst case, only the biome's set for terrain). PMREM environment already existed and is reused unchanged.
+- **Previous phases intact:** Phase 2 geometry/props unchanged (materials only); Phase 1 baseline paths preserved (low tier still plain vertex colours).
+- **Verify:** `npm run typecheck` green. Next: Phase 4 (reflections) only.
