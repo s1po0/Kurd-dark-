@@ -331,10 +331,10 @@ export class BattleView {
       im.instanceColor.setUsage(THREE.DynamicDrawUsage);
     }
 
-    this.ring = new THREE.Mesh(
-      new THREE.TorusGeometry(1.1, 0.07, 8, 32),
-      new THREE.MeshBasicMaterial({ color: 0xffd76a }),
-    );
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd76a });
+    // Phase 5: HDR push so the existing bloom (threshold 0.85) picks the ring up.
+    ringMat.color.setRGB(2.4, 1.6, 0.55);
+    this.ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.07, 8, 32), ringMat);
     this.ring.rotation.x = -Math.PI / 2;
     this.group.add(this.ring);
 
@@ -346,7 +346,13 @@ export class BattleView {
         new THREE.MeshStandardMaterial({ color: 0x4a3826 }),
       );
       pole.position.set(side === 0 ? -8 : 8, 2.5, side === 0 ? -52 : 52);
-      this.group.add(flag.mesh, pole);
+      // Phase 5: gold finial with HDR emissive — a tiny bloom accent per banner.
+      const finial = new THREE.Mesh(
+        new THREE.SphereGeometry(0.13, 8, 6),
+        new THREE.MeshStandardMaterial({ color: 0x6b4a1f, emissive: 0xffb84d, emissiveIntensity: 2.4, roughness: 0.4 }),
+      );
+      finial.position.set(side === 0 ? -8 : 8, 5.08, side === 0 ? -52 : 52);
+      this.group.add(flag.mesh, pole, finial);
       this.flags.push(flag);
     }
   }

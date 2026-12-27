@@ -242,3 +242,11 @@ Grading: keep `ACESFilmicToneMapping`; tune exposure only (±0.15) and fog color
 - **Draw-call/FPS impact:** +1 draw call (all six patches in one instanced draw); no per-frame captures or allocations. Negligible FPS cost at all tiers; patches also render on low (cheap flat physical material, no env cost beyond the shared PMREM).
 - **Previous phases intact:** Phase 2 geometry and Phase 3 PBR sets unchanged; Phase 1 scene/env baseline reused as-is.
 - **Verify:** `npm run typecheck` green. Next: Phase 5 (emissive bloom) only.
+
+## Phase 5 — Emissive Bloom Pass ✅ done (this commit)
+
+- **Changed:** `src/view/battleView.ts` — player ring material pushed HDR (`color.setRGB(2.4, 1.6, 0.55)`); gold finial spheres on both banner poles (`emissive 0xffb84d`, `emissiveIntensity 2.4`). `src/view/postfx.ts` — existing `UnrealBloomPass` strength 0.22 → 0.30, threshold unchanged at 0.85, radius 0.5; no new pass/composer added.
+- **Geometry/PBR/reflections/fog/rain/camera/sim:** untouched. DOM UI is unaffected (bloom is canvas-only, thresholded).
+- **Draw-call/FPS impact:** +2 tiny meshes (finials); bloom pass already ran on medium/high, only its strength constant changed. Low tier still renders direct with no bloom.
+- **Previous phases intact:** Phase 2–4 geometry, PBR sets and wet patches unchanged; Phase 1 composer structure preserved.
+- **Verify:** `npm run typecheck` green. Next: Phase 6 (fog/grading/rain) only.

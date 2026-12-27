@@ -29,7 +29,7 @@ export class PostFX {
       gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: 8 });
       composer.addPass(gtao);
     }
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 0.22, 0.5, 0.85));
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 0.3, 0.5, 0.85));
     composer.addPass(new OutputPass());
     const pr = this.renderer.getPixelRatio();
     composer.addPass(new SMAAPass(w * pr, h * pr));
