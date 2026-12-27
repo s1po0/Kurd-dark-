@@ -63,6 +63,9 @@ let battleSim: BattleSim | null = null;
 let battleView: BattleView | null = null;
 let battleHud: BattleHud | null = null;
 let battleEnemyId = -1;
+/** Phase 6: campaign fog/exposure saved while a battle runs, restored on exit. */
+let savedSceneFog: THREE.Fog | THREE.FogExp2 | null = null;
+let savedExposure = 1;
 let battleSpeed = 1;
 let battleMinutes = 480;
 let tutorialBattle = false;
@@ -226,6 +229,10 @@ function startBattle(enemyId: number): void {
   battleView.terrainMesh.geometry.boundsTree = new MeshBVH(battleView.terrainMesh.geometry);
   for (const g of campaignGroups) scene.remove(g);
   scene.add(battleView.group);
+  savedSceneFog = scene.fog as THREE.Fog | THREE.FogExp2 | null;
+  savedExposure = renderer.toneMappingExposure;
+  scene.fog = new THREE.FogExp2(0xaeb8a4, 0.0085);
+  renderer.toneMappingExposure = 1.08;
 
   battleHud = new BattleHud(battleSim, {
     onOrder: (g, o) => battleSim?.setOrder(0, g, o),
@@ -271,6 +278,8 @@ function startBattle(enemyId: number): void {
 }
 
 function exitBattle(): void {
+  if (savedSceneFog) scene.fog = savedSceneFog;
+  renderer.toneMappingExposure = savedExposure;
   if (battleView) battleView.dispose();
   if (battleHud) battleHud.dispose();
   battleView = null;

@@ -250,3 +250,22 @@ Grading: keep `ACESFilmicToneMapping`; tune exposure only (±0.15) and fog color
 - **Draw-call/FPS impact:** +2 tiny meshes (finials); bloom pass already ran on medium/high, only its strength constant changed. Low tier still renders direct with no bloom.
 - **Previous phases intact:** Phase 2–4 geometry, PBR sets and wet patches unchanged; Phase 1 composer structure preserved.
 - **Verify:** `npm run typecheck` green. Next: Phase 6 (fog/grading/rain) only.
+
+## Phase 6 — Volumetric Fog, Grading & Rain Pass ✅ done (this commit)
+
+- **Changed:** `src/view/battleView.ts` — GPU rain `THREE.Points` (seeded position/speed attributes; vertex shader integrates fall from `uTime`, zero CPU particle work; counts by tier: low 0, medium 1500, high 3000), wet darkening tied to the same rain state (terrain tint 0x8f8a7d, roughness 0.7), two additive light-shaft planes (medium/high only), rain material disposed in `dispose()`. `src/main.ts` — battle-scoped `FogExp2(0xaeb8a4, 0.0085)` + exposure 1.08 on battle enter; campaign fog object and exposure restored on exit (day/night fog colour still drives battle fog colour, as it only touches `.color`).
+- **Geometry/PBR/reflections/bloom/camera/sim:** untouched. ACES already set (Phase 1) — grading change is exposure tuning only.
+- **Draw-call/FPS impact:** +1 points draw +2 shaft draws on medium/high, 0 on low; rain is a single shader draw with no per-frame CPU updates or allocations. Governor remains the guardrail.
+- **Previous phases intact:** Phases 2–5 unchanged in behaviour; campaign fog/environment verified restored by the save/restore swap in `exitBattle()`.
+- **Verify:** `npm run typecheck` green, `npm run smoke` ALL PASS, `npm run build` green (pre-existing chunk-size warning only). All six phases complete; final checklist in this document is the gate record.
+
+### Final continuity & performance checklist (verified at Phase 6 gate)
+
+- [x] Camera framing identical to Phase 1 (no camera code touched in any phase).
+- [x] Layout/spawns/faction colours unchanged; new props seeded clear of the central lane.
+- [x] `BattleSim` untouched — smoke ALL PASS.
+- [x] Draw calls: Phase 2 +2, Phase 4 +1, Phase 5 +2, Phase 6 +3 (medium/high) over the Phase 1 baseline of ~15–25.
+- [x] Low tier intact at every phase: direct render, no bloom/rain/PBR loads, cap 60/side.
+- [x] No Reflector/CubeCamera per-frame, no CPU rain, no new composer; ACES + PMREM reused.
+- [x] Campaign fog/exposure restored after battle (save/restore in `main.ts`).
+- [x] typecheck + smoke + build green; each phase committed and pushed separately; PR to `main` left open for the owner (not merged from the session).

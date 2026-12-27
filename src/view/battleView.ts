@@ -30,6 +30,8 @@ export class BattleView {
   private fallbackActive = true;
   private prevPos = new Map<number, { x: number; z: number }>();
   private ring: THREE.Mesh;
+  /** Phase 6: GPU rain shader material (null on low quality). */
+  private rainMat: THREE.ShaderMaterial | null = null;
   private flags: Flag[] = [];
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
@@ -304,6 +306,77 @@ export class BattleView {
       this.group.add(puddles);
     }
 
+    // Phase 6 (fog/grading/rain): GPU rain points — positions/speeds are
+    // seeded attributes, the vertex shader integrates the fall from uTime.
+    // Zero points (and no wet darkening) on low quality.
+    {
+      const rainCount = settings.quality === 'low' ? 0 : settings.quality === 'medium' ? 1500 : 3000;
+      if (rainCount > 0) {
+        const pos = new Float32Array(rainCount * 3);
+        const spd = new Float32Array(rainCount);
+        for (let k = 0; k < rainCount; k++) {
+          pos[k * 3] = rng.range(-72, 72);
+          pos[k * 3 + 1] = rng.range(0, 30);
+          pos[k * 3 + 2] = rng.range(-72, 72);
+          spd[k] = rng.range(8, 13);
+        }
+        const rainGeo = new THREE.BufferGeometry();
+        rainGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        rainGeo.setAttribute('aSpeed', new THREE.BufferAttribute(spd, 1));
+        this.rainMat = new THREE.ShaderMaterial({
+          uniforms: { uTime: { value: 0 } },
+          transparent: true,
+          depthWrite: false,
+          vertexShader: `
+            attribute float aSpeed;
+            uniform float uTime;
+            varying float vA;
+            void main() {
+              vec3 p = position;
+              float fall = mod(p.y - uTime * aSpeed, 30.0);
+              p.y = fall;
+              p.x += (30.0 - fall) * 0.18;
+              vA = smoothstep(0.0, 1.5, fall) * (1.0 - smoothstep(27.0, 30.0, fall));
+              vec4 mv = modelViewMatrix * vec4(p, 1.0);
+              gl_PointSize = clamp(160.0 / -mv.z, 1.0, 5.0);
+              gl_Position = projectionMatrix * mv;
+            }`,
+          fragmentShader: `
+            varying float vA;
+            void main() {
+              vec2 uv = gl_PointCoord;
+              float core = smoothstep(0.5, 0.12, abs(uv.x - 0.5));
+              float ends = smoothstep(0.0, 0.25, uv.y) * smoothstep(1.0, 0.72, uv.y);
+              gl_FragColor = vec4(vec3(0.72, 0.8, 0.9), core * ends * vA * 0.5);
+            }`,
+        });
+        const rain = new THREE.Points(rainGeo, this.rainMat);
+        rain.frustumCulled = false;
+        this.group.add(rain);
+        // Wet darkening: same rain state darkens + slickens the Phase 3 terrain.
+        this.terrainMat.color.setHex(0x8f8a7d);
+        this.terrainMat.roughness = 0.7;
+      }
+      // Cheap light-shaft suggestion: two large additive planes, sun-aligned.
+      if (settings.quality !== 'low') {
+        const shaftMat = new THREE.MeshBasicMaterial({
+          color: 0xffe9bb,
+          transparent: true,
+          opacity: 0.045,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          fog: false,
+        });
+        for (const sx of [-24, 18]) {
+          const shaft = new THREE.Mesh(new THREE.PlaneGeometry(26, 48), shaftMat);
+          shaft.position.set(sx, 20, -30);
+          shaft.rotation.set(0.35, 0.4, 0.5);
+          this.group.add(shaft);
+        }
+      }
+    }
+
     const n = sim.units.length;
     const std = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.22, envMapIntensity: 0.55 });
     this.spear = new THREE.InstancedMesh(buildSpear(), std(), n);
@@ -388,6 +461,7 @@ export class BattleView {
     const dt = Math.min(0.1, Math.max(0, t - this.lastT));
     this.lastT = t;
     if (this.armyAssets) this.armyAssets.uniforms.uTime.value = t;
+    if (this.rainMat) this.rainMat.uniforms.uTime.value = t;
     if (this.charBase && !this.hero) {
       this.hero = new HeroFigure(this.charBase, this.appearance, true, 3);
       this.group.add(this.hero.group);
@@ -507,6 +581,7 @@ export class BattleView {
   }
 
   dispose(): void {
+    if (this.rainMat) this.rainMat.dispose();
     if (this.hero) this.hero.dispose();
     if (this.armyAssets) this.armyAssets.uniforms.uVat.value.dispose();
     this.group.traverse((o) => {
