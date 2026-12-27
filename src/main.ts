@@ -1,3 +1,4 @@
+import { play, unlockAudio, setAmbience, toggleMute } from './audio/sound';
 import * as THREE from 'three';
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
 import { createScene } from './view/scene';
@@ -228,13 +229,17 @@ function startBattle(enemyId: number): void {
   scene.add(battleView.group);
 
   battleHud = new BattleHud(battleSim, {
-    onOrder: (g, o) => battleSim?.setOrder(0, g, o),
+    onOrder: (g, o) => {
+      battleSim?.setOrder(0, g, o);
+      if (o === 'charge') play('horn');
+    },
     onFormation: (g) => {
       if (!battleSim) return;
       const cur = battleSim.orders[0][g].formation;
       const next = FORMATIONS[(FORMATIONS.indexOf(cur) + 1) % FORMATIONS.length];
       battleSim.setFormation(0, g, next);
     },
+    onMute: () => toggleMute(),
     onSpeed: (s) => {
       battleSpeed = s;
     },
@@ -264,6 +269,9 @@ function startBattle(enemyId: number): void {
   camYaw = 0;
   camDist = 6.5;
   camSnap = true;
+  unlockAudio();
+  setAmbience(true);
+  play('horn', 0.8);
   stick.x = 0;
   stick.f = 0;
   const pu = battleSim.units[battleSim.playerUnitId];
@@ -272,6 +280,7 @@ function startBattle(enemyId: number): void {
 }
 
 function exitBattle(): void {
+  setAmbience(false);
   if (battleView) battleView.dispose();
   if (battleHud) battleHud.dispose();
   battleView = null;
@@ -296,6 +305,25 @@ let camDist = 6.5;
 let camSnap = true;
 const camFocus = new THREE.Vector3();
 
+let shake = 0;
+
+/** Sound, flash, shake and vibration for what the sim just did. */
+function playBattleFx(dt: number): void {
+  if (!battleSim || !battleView || dt <= 0) return;
+  const sim = battleSim;
+  const hero = battleView.heroPosition;
+  for (const e of sim.fx.splice(0)) {
+    const at = sim.units[e.target >= 0 ? e.target : e.attacker];
+    const mine = e.attacker === sim.playerUnitId || e.target === sim.playerUnitId;
+    play(e.type, mine ? 1 : 0.6 / (1 + Math.hypot(at.x - hero.x, at.z - hero.z) * 0.15));
+    if (e.type === 'hit') battleView.hitFlash(e.target);
+    if (mine && (e.type === 'hit' || e.type === 'block')) {
+      shake = e.target === sim.playerUnitId ? 0.35 : 0.18;
+      if (e.target === sim.playerUnitId) navigator.vibrate?.(25);
+    }
+  }
+}
+
 function zoomBattle(factor: number): void {
   camDist = Math.max(4, Math.min(16, camDist * factor));
 }
@@ -313,7 +341,9 @@ function updateBattleCamera(dt: number): void {
   const x = camFocus.x - fx * camDist;
   const z = camFocus.z - fz * camDist;
   const y = Math.max(camFocus.y + 1.2 + camDist * 0.35, battleSim.heightAt(x, z) + 1.5);
-  cam.position.set(x, y, z);
+  shake = Math.max(0, shake - dt * 1.4);
+  const jolt = (): number => (Math.random() - 0.5) * shake;
+  cam.position.set(x + jolt(), y + jolt(), z + jolt());
   cam.lookAt(camFocus.x + fx * 4, camFocus.y + 1.3, camFocus.z + fz * 4);
   strategyCam.target.set(camFocus.x + WORLD_SIZE / 2, camFocus.z + WORLD_SIZE / 2);
 }
@@ -334,6 +364,9 @@ interface PointerState {
 }
 const pointers = new Map<number, PointerState>();
 let pinchDist = 0;
+
+// Browsers keep audio locked until the first tap.
+window.addEventListener('pointerdown', () => unlockAudio(), { once: true });
 
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
@@ -523,14 +556,18 @@ function frame(now: number): void {
       const down = (a: string, b: string): number => (keys.has(a) || keys.has(b) ? 1 : 0);
       const fwd = stick.f + down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown');
       const right = stick.x + down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft');
+      battleSim.playerInput.aim = camYaw;
       battleSim.playerInput.mx = fwd * Math.sin(camYaw) - right * Math.cos(camYaw);
       battleSim.playerInput.mz = fwd * Math.cos(camYaw) + right * Math.sin(camYaw);
     }
+    playBattleFx(dt);
     battleView.update(t);
     battleHud.update(now);
     updateBattleCamera(dt);
     if (battleSim.status === 'ended' && !endShown) {
       endShown = true;
+      setAmbience(false);
+      play(battleSim.getResult()?.winner === 0 ? 'win' : 'lose');
       const enemy = world.partyById(battleEnemyId);
       const result = battleSim.getResult();
       if (enemy && result) {

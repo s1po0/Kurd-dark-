@@ -25,6 +25,8 @@ export class BattleView {
   private drawn = new Map<number, { x: number; z: number; moved: number }>();
   /** Simple figures shown until (or unless) the character models load. */
   private fallback: THREE.InstancedMesh[] = [];
+  /** Time until which a struck unit is drawn white. */
+  private flash = new Map<number, number>();
   readonly heroPosition = new THREE.Vector3();
   private ring: THREE.Mesh;
   private flags: Flag[] = [];
@@ -219,6 +221,10 @@ export class BattleView {
     this.aPhase.needsUpdate = true;
   }
 
+  hitFlash(id: number): void {
+    this.flash.set(id, this.lastT + 0.14);
+  }
+
   update(t: number): void {
     const sim = this.sim;
     const dt = Math.min(0.1, Math.max(0, t - this.lastT));
@@ -286,10 +292,12 @@ export class BattleView {
           this.aState.setX(iArmy, dead ? 2 : engaged ? 1 : moving ? 0 : 2);
           this.color.setHex(sim.forces[u.side].color);
           if (dead) this.color.multiplyScalar(0.55);
+          else if ((this.flash.get(u.id) ?? 0) > t) this.color.setRGB(3, 3, 3);
           this.aTint.setXYZ(iArmy, this.color.r, this.color.g, this.color.b);
           iArmy++;
         } else if (!this.army) {
           this.color.setHex(sim.forces[u.side].color);
+          if ((this.flash.get(u.id) ?? 0) > t) this.color.setRGB(3, 3, 3);
           if (archer) this.fallback[2].setMatrixAt(fb[2]++, this.m);
           else this.fallback[0].setMatrixAt(fb[0]++, this.m);
           this.fallback[1].setColorAt(fb[1], this.color);

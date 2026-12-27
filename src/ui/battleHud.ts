@@ -7,6 +7,7 @@ export interface BattleHudCallbacks {
   onOrder: (group: Group, order: Order) => void;
   onFormation: (group: Group) => void;
   onSpeed: (s: number) => void;
+  onMute: () => boolean;
   onAuto: () => void;
   onContinue: () => void;
   onStick: (mx: number, mz: number) => void;
@@ -66,6 +67,7 @@ export class BattleHud {
             <button id="bh-pause" style="padding:3px 9px;background:#3a2f1e;color:#e8dcc8;border:1px solid #5a4a30;border-radius:5px">⏸</button>
             <button id="bh-s1" style="padding:3px 9px;background:#8a6a2f;color:#e8dcc8;border:1px solid #5a4a30;border-radius:5px">1×</button>
             <button id="bh-s2" style="padding:3px 9px;background:#3a2f1e;color:#e8dcc8;border:1px solid #5a4a30;border-radius:5px">2×</button>
+            <button id="bh-mute" style="padding:3px 9px;background:#3a2f1e;color:#e8dcc8;border:1px solid #5a4a30;border-radius:5px">🔊</button>
             <button id="bh-auto" style="padding:3px 9px;background:#4a3a5a;color:#e8dcc8;border:1px solid #5a4a30;border-radius:5px">⚡ Auto</button>
           </div>
         </div>
@@ -145,6 +147,8 @@ export class BattleHud {
     this.el.querySelector('#bh-toggle')!.addEventListener('click', () => {
       panel.style.display = panel.style.display === 'none' ? 'flex' : 'none';
     });
+    const mute = this.el.querySelector('#bh-mute') as HTMLElement;
+    mute.addEventListener('click', () => (mute.textContent = this.cb.onMute() ? '🔇' : '🔊'));
     this.el.querySelector('#bh-pause')!.addEventListener('click', () => this.cb.onSpeed(0));
     this.el.querySelector('#bh-s1')!.addEventListener('click', () => this.cb.onSpeed(1));
     this.el.querySelector('#bh-s2')!.addEventListener('click', () => this.cb.onSpeed(2));
