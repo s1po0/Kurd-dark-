@@ -246,10 +246,8 @@ function startBattle(enemyId: number): void {
     },
     onContinue: () => exitBattle(),
     onStick: (mx, my) => {
-      if (battleSim) {
-        battleSim.playerInput.mx = -mx;
-        battleSim.playerInput.mz = -my;
-      }
+      stick.x = mx;
+      stick.f = -my;
     },
     onAttack: (down) => {
       if (battleSim) battleSim.playerInput.attack = down;
@@ -263,8 +261,11 @@ function startBattle(enemyId: number): void {
   battleSpeed = 1;
   battleAcc = 0;
   endShown = false;
-  strategyCam.distance = 26;
-  strategyCam.flip = true;
+  camYaw = 0;
+  camDist = 6.5;
+  camSnap = true;
+  stick.x = 0;
+  stick.f = 0;
   const pu = battleSim.units[battleSim.playerUnitId];
   strategyCam.centerOn(pu.x + WORLD_SIZE / 2, pu.z + WORLD_SIZE / 2);
   world.addLog(`Battle begins against ${enemy.name} on ${biome === 3 ? 'forest' : biome === 4 ? 'hills' : 'open'} ground.`);
@@ -287,6 +288,34 @@ function exitBattle(): void {
   strategyCam.distance = 48;
   strategyCam.flip = false;
   strategyCam.centerOn(player.pos.x, player.pos.y);
+}
+
+const stick = { x: 0, f: 0 };
+let camYaw = 0;
+let camDist = 6.5;
+let camSnap = true;
+const camFocus = new THREE.Vector3();
+
+function zoomBattle(factor: number): void {
+  camDist = Math.max(4, Math.min(16, camDist * factor));
+}
+
+/** Third-person camera behind the hero; stays on the last spot if the hero falls. */
+function updateBattleCamera(dt: number): void {
+  if (!battleSim || !battleView) return;
+  const hero = battleView.heroPosition;
+  if (camSnap) camFocus.copy(hero);
+  else camFocus.lerp(hero, Math.min(1, dt * 12));
+  camSnap = false;
+  const fx = Math.sin(camYaw);
+  const fz = Math.cos(camYaw);
+  const cam = strategyCam.camera;
+  const x = camFocus.x - fx * camDist;
+  const z = camFocus.z - fz * camDist;
+  const y = Math.max(camFocus.y + 1.2 + camDist * 0.35, battleSim.heightAt(x, z) + 1.5);
+  cam.position.set(x, y, z);
+  cam.lookAt(camFocus.x + fx * 4, camFocus.y + 1.3, camFocus.z + fz * 4);
+  strategyCam.target.set(camFocus.x + WORLD_SIZE / 2, camFocus.z + WORLD_SIZE / 2);
 }
 
 const raycaster = new THREE.Raycaster();
@@ -313,7 +342,7 @@ canvas.addEventListener('pointerdown', (e) => {
     const [a, b] = [...pointers.values()];
     pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
   }
-  if (mode === 'battle' && battleSim) {
+  if (mode === 'battle' && battleSim && e.pointerType === 'mouse') {
     if (e.button === 0) battleSim.playerInput.attack = true;
     if (e.button === 2) battleSim.playerInput.block = true;
   }
@@ -331,8 +360,13 @@ canvas.addEventListener('pointermove', (e) => {
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y);
-    if (pinchDist > 0) strategyCam.zoom(pinchDist / d);
+    if (pinchDist > 0) {
+      if (mode === 'battle') zoomBattle(pinchDist / d);
+      else strategyCam.zoom(pinchDist / d);
+    }
     pinchDist = d;
+  } else if (mode === 'battle') {
+    camYaw -= dx * 0.007;
   } else if (p.moved) {
     strategyCam.pan(dx, dy, appEl.clientHeight);
     strategyCam.apply();
@@ -343,7 +377,7 @@ canvas.addEventListener('pointerup', (e) => {
   const p = pointers.get(e.pointerId);
   pointers.delete(e.pointerId);
   pinchDist = 0;
-  if (mode === 'battle' && battleSim) {
+  if (mode === 'battle' && battleSim && e.pointerType === 'mouse') {
     if (e.button === 0) battleSim.playerInput.attack = false;
     if (e.button === 2) battleSim.playerInput.block = false;
   }
@@ -354,7 +388,9 @@ canvas.addEventListener('pointerup', (e) => {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  strategyCam.zoom(e.deltaY > 0 ? 1.12 : 0.89);
+  const factor = e.deltaY > 0 ? 1.12 : 0.89;
+  if (mode === 'battle') zoomBattle(factor);
+  else strategyCam.zoom(factor);
 }, { passive: false });
 
 function handleTap(sx: number, sy: number): void {
@@ -484,25 +520,15 @@ function frame(now: number): void {
       steps++;
     }
     if (battleSim.status === 'running') {
-      const inp = battleSim.playerInput;
-      let mx = inp.mx;
-      let mz = inp.mz;
-      if (keys.has('KeyW') || keys.has('ArrowUp')) mz += 1;
-      if (keys.has('KeyS') || keys.has('ArrowDown')) mz -= 1;
-      if (keys.has('KeyA') || keys.has('ArrowLeft')) mx += 1;
-      if (keys.has('KeyD') || keys.has('ArrowRight')) mx -= 1;
-      battleSim.playerInput.mx = mx;
-      battleSim.playerInput.mz = mz;
+      const down = (a: string, b: string): number => (keys.has(a) || keys.has(b) ? 1 : 0);
+      const fwd = stick.f + down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown');
+      const right = stick.x + down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft');
+      battleSim.playerInput.mx = fwd * Math.sin(camYaw) - right * Math.cos(camYaw);
+      battleSim.playerInput.mz = fwd * Math.cos(camYaw) + right * Math.sin(camYaw);
     }
     battleView.update(t);
     battleHud.update(now);
-    const pu = battleSim.units[battleSim.playerUnitId];
-    if (pu && pu.state !== 'dead') {
-      strategyCam.target.x += (pu.x + WORLD_SIZE / 2 - strategyCam.target.x) * 0.08;
-      strategyCam.target.y += (pu.z + WORLD_SIZE / 2 - strategyCam.target.y) * 0.08;
-      strategyCam.groundY = battleSim.heightAt(pu.x, pu.z);
-      strategyCam.apply();
-    }
+    updateBattleCamera(dt);
     if (battleSim.status === 'ended' && !endShown) {
       endShown = true;
       const enemy = world.partyById(battleEnemyId);

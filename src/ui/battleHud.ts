@@ -76,9 +76,12 @@ export class BattleHud {
         </div>
       </div>
       <div style="position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:auto">
+        <div id="bh-panel" style="display:none;flex-direction:column;gap:6px;align-items:center">
         <div style="display:flex;gap:5px" id="bh-groups"></div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:center" id="bh-orders"></div>
         <button id="bh-form" style="padding:4px 12px;background:#3a2f1e;color:#e8dcc8;border:1px solid #5a4a30;border-radius:5px;font-size:12px">Formation: —</button>
+        </div>
+        <button id="bh-toggle" style="padding:5px 14px;background:#3a2f1e;color:#e8dcc8;border:1px solid #5a4a30;border-radius:6px;font-size:12px">🚩 Orders</button>
       </div>
       <div id="bh-stick" style="position:absolute;left:18px;bottom:70px;width:110px;height:110px;border-radius:50%;background:#1a141088;border:2px solid #5a4a30;pointer-events:auto;touch-action:none">
         <div id="bh-knob" style="position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:#8a6a2fcc"></div>
@@ -138,6 +141,10 @@ export class BattleHud {
     this.formBtn = this.el.querySelector('#bh-form')!;
     this.formBtn.addEventListener('click', () => this.cb.onFormation(this.selectedGroup));
 
+    const panel = this.el.querySelector('#bh-panel') as HTMLElement;
+    this.el.querySelector('#bh-toggle')!.addEventListener('click', () => {
+      panel.style.display = panel.style.display === 'none' ? 'flex' : 'none';
+    });
     this.el.querySelector('#bh-pause')!.addEventListener('click', () => this.cb.onSpeed(0));
     this.el.querySelector('#bh-s1')!.addEventListener('click', () => this.cb.onSpeed(1));
     this.el.querySelector('#bh-s2')!.addEventListener('click', () => this.cb.onSpeed(2));

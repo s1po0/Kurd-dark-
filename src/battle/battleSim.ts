@@ -304,7 +304,9 @@ export class BattleSim {
     if (inp.attack && u.cooldown <= 0) {
       const target = this.nearestEnemy(u, 2.2);
       if (target >= 0) {
-        this.attack(u, this.units[target], 0);
+        const foe = this.units[target];
+        u.facing = Math.atan2(foe.x - u.x, foe.z - u.z);
+        this.attack(u, foe, 0);
         u.cooldown = 0.9;
       }
     }
