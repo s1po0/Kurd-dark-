@@ -1,4 +1,4 @@
-import type { BattleSim } from '../battle/battleSim';
+import type { BattleSim, HeroWeapon } from '../battle/battleSim';
 import type { Group, Order } from '../battle/formations';
 import type { AftermathSummary } from '../battle/aftermath';
 import { localize, localizeFormation } from './i18n';
@@ -8,6 +8,7 @@ export interface BattleHudCallbacks {
   onFormation: (group: Group) => void;
   onSpeed: (s: number) => void;
   onMute: () => boolean;
+  onWeapon: (w: HeroWeapon) => void;
   onAuto: () => void;
   onContinue: () => void;
   onStick: (mx: number, mz: number) => void;
@@ -88,6 +89,12 @@ export class BattleHud {
       <div id="bh-stick" style="position:absolute;left:18px;bottom:70px;width:110px;height:110px;border-radius:50%;background:#1a141088;border:2px solid #5a4a30;pointer-events:auto;touch-action:none">
         <div id="bh-knob" style="position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:#8a6a2fcc"></div>
       </div>
+      <div style="position:absolute;left:12px;top:70px;width:150px;font-size:10px">
+        <div id="bh-level" style="color:#ffd76a;text-shadow:0 1px 2px #000"></div>
+        <div style="height:9px;background:#1a1410aa;border-radius:5px;overflow:hidden;margin-top:2px"><div id="bh-hp" style="height:100%;background:#c0453f;width:100%"></div></div>
+        <div style="height:5px;background:#1a1410aa;border-radius:3px;overflow:hidden;margin-top:3px"><div id="bh-sta" style="height:100%;background:#d8b94a;width:100%"></div></div>
+      </div>
+      <button id="bh-weapon" style="position:absolute;right:100px;bottom:90px;width:52px;height:52px;border-radius:50%;background:#3a2f1ecc;color:#fff;border:2px solid #7a5a30;font-size:22px;pointer-events:auto">⚔</button>
       <div style="position:absolute;right:18px;bottom:80px;display:flex;flex-direction:column;gap:10px;pointer-events:auto">
         <button id="bh-block" style="width:64px;height:64px;border-radius:50%;background:#3a4a5acc;color:#fff;border:2px solid #5a6a80;font-size:12px">🛡 Block</button>
         <button id="bh-attack" style="width:76px;height:76px;border-radius:50%;background:#8a2f2fcc;color:#fff;border:2px solid #a85a5a;font-size:14px">⚔ Hit</button>
@@ -100,6 +107,7 @@ export class BattleHud {
         </div>
       </div>`);
     this.root.appendChild(this.el);
+    (this.el.querySelector('#bh-level') as HTMLElement).textContent = `${localize('Level')} ${sim.forces[0].heroLevel ?? 1}`;
 
     if (tutorial) {
       const hints = document.createElement('div');
@@ -149,6 +157,14 @@ export class BattleHud {
     });
     const mute = this.el.querySelector('#bh-mute') as HTMLElement;
     mute.addEventListener('click', () => (mute.textContent = this.cb.onMute() ? '🔇' : '🔊'));
+    const weapons: { id: HeroWeapon; icon: string }[] = [{ id: 'sword', icon: '⚔' }, { id: 'spear', icon: '🔱' }, { id: 'bow', icon: '🏹' }];
+    let current = 0;
+    const weaponBtn = this.el.querySelector('#bh-weapon') as HTMLElement;
+    weaponBtn.addEventListener('click', () => {
+      current = (current + 1) % weapons.length;
+      weaponBtn.textContent = weapons[current].icon;
+      this.cb.onWeapon(weapons[current].id);
+    });
     this.el.querySelector('#bh-pause')!.addEventListener('click', () => this.cb.onSpeed(0));
     this.el.querySelector('#bh-s1')!.addEventListener('click', () => this.cb.onSpeed(1));
     this.el.querySelector('#bh-s2')!.addEventListener('click', () => this.cb.onSpeed(2));
@@ -207,6 +223,11 @@ export class BattleHud {
   }
 
   update(now: number): void {
+    const hero = this.sim.units[this.sim.playerUnitId];
+    if (hero) {
+      (this.el.querySelector('#bh-hp') as HTMLElement).style.width = `${Math.max(0, (hero.hp / hero.maxHp) * 100)}%`;
+      (this.el.querySelector('#bh-sta') as HTMLElement).style.width = `${this.sim.stamina}%`;
+    }
     if (now - this.last < 200) return;
     this.last = now;
     const a = this.sim.sideStats(0);
@@ -223,6 +244,7 @@ export class BattleHud {
     (this.endEl.querySelector('#bh-endtitle') as HTMLElement).textContent = localize(s.playerWon ? '🏆 Victory!' : '💀 Defeat');
     (this.endEl.querySelector('#bh-endbody') as HTMLElement).innerHTML = localize(
       `Your losses: <b>${s.playerLosses}</b> · Enemy losses: <b>${s.enemyLosses}</b><br>` +
+      `<span style="color:#ffd76a">+${s.heroXp} XP · ${localize('Level')} ${s.heroLevel}${s.levelUp ? ' ⬆' : ''}</span><br>` +
       (s.playerWon
         ? `Loot: <span style="color:#ffd76a">${s.loot} gold</span> · Renown +${s.renown}<br>Prisoners: ${s.prisoners}`
         : `Renown −5 · The enemy holds the field.`));

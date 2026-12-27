@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { BattleSim, FIELD_SIZE, battleHeight } from '../battle/battleSim';
+import { BattleSim, FIELD_SIZE, battleHeight, type HeroWeapon } from '../battle/battleSim';
 import { Biome } from '../core/types';
 import { Rng } from '../core/rng';
 import { buildSpear, buildBow, buildHorse, buildSoldierBody, buildSoldierKit, buildArcherBody } from './soldiers';
-import { mergeParts, cyl, cone, ico } from './geometry';
+import { mergeParts, box, cyl, cone, ico } from './geometry';
 import { Flag } from './flags';
 import { unitCapPerSide } from '../core/settings';
 import { loadCharacterBase, loadArmyAssets, HeroFigure, DEFAULT_APPEARANCE, type CharacterBase, type ArmyAssets, type Appearance } from './characters';
@@ -28,6 +28,8 @@ export class BattleView {
   /** Time until which a struck unit is drawn white. */
   private flash = new Map<number, number>();
   readonly heroPosition = new THREE.Vector3();
+  private weapon: HeroWeapon = 'sword';
+  private weaponMeshes = new Map<HeroWeapon, THREE.Mesh>();
   private ring: THREE.Mesh;
   private flags: Flag[] = [];
   private m = new THREE.Matrix4();
@@ -178,7 +180,7 @@ export class BattleView {
       return im;
     });
     const start = sim.units[sim.playerUnitId];
-    this.heroPosition.set(start.x, sim.heightAt(start.x, start.z), start.z);
+    if (start) this.heroPosition.set(start.x, sim.heightAt(start.x, start.z), start.z);
 
     this.ring = new THREE.Mesh(
       new THREE.TorusGeometry(1.1, 0.07, 8, 32),
@@ -221,6 +223,27 @@ export class BattleView {
     this.aPhase.needsUpdate = true;
   }
 
+  setWeapon(w: HeroWeapon): void {
+    this.weapon = w;
+    for (const [id, mesh] of this.weaponMeshes) mesh.visible = id === w;
+  }
+
+  private addWeapons(hero: HeroFigure): void {
+    const sword = mergeParts([
+      box(0.06, 0.8, 0.02, 0.32, 1.25, 0.12, 0xc3cad3),
+      box(0.22, 0.04, 0.05, 0.32, 0.84, 0.12, 0x8a6a2f),
+      box(0.05, 0.18, 0.05, 0.32, 0.74, 0.12, 0x4a3a2c),
+    ]);
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.4 });
+    for (const [id, geo] of [['sword', sword], ['spear', buildSpear()], ['bow', buildBow()]] as const) {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.visible = id === this.weapon;
+      hero.group.add(mesh);
+      this.weaponMeshes.set(id, mesh);
+    }
+  }
+
   hitFlash(id: number): void {
     this.flash.set(id, this.lastT + 0.14);
   }
@@ -232,6 +255,7 @@ export class BattleView {
     if (this.armyAssets) this.armyAssets.uniforms.uTime.value = t;
     if (this.charBase && !this.hero) {
       this.hero = new HeroFigure(this.charBase, this.appearance, true, 3);
+      this.addWeapons(this.hero);
       this.group.add(this.hero.group);
     }
     let iArmy = 0;

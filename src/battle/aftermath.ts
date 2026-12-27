@@ -23,11 +23,23 @@ export interface AftermathSummary {
   playerLosses: number;
   enemyLosses: number;
   prisoners: number;
+  heroXp: number;
+  heroLevel: number;
+  levelUp: boolean;
 }
 
 export function applyBattleResult(world: CampaignWorld, enemy: Party, result: BattleResult): AftermathSummary {
   const player = world.playerParty;
   const playerWon = result.winner === 0;
+  const heroXp = result.playerKills * 25 + (playerWon ? 60 : 10);
+  const levelBefore = world.player.level;
+  world.player.xp += heroXp;
+  while (world.player.xp >= world.player.level * 100) {
+    world.player.xp -= world.player.level * 100;
+    world.player.level++;
+  }
+  const levelUp = world.player.level > levelBefore;
+  if (levelUp) world.addLog(`You reached level ${world.player.level}!`);
 
   player.troops = result.survivors[0];
   enemy.troops = result.survivors[1];
@@ -79,6 +91,9 @@ export function applyBattleResult(world: CampaignWorld, enemy: Party, result: Ba
   return {
     playerWon,
     loot,
+    heroXp,
+    heroLevel: world.player.level,
+    levelUp,
     renown,
     playerLosses: result.losses[0],
     enemyLosses: result.losses[1],

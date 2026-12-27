@@ -218,7 +218,7 @@ function startBattle(enemyId: number): void {
   const seed = world.rng.int(1, 2147483646);
   battleSim = new BattleSim(
     seed,
-    forceFromParty(player, 0x9a3b3b, true, world.player.skills.tactics, world.player.skills.leadership),
+    { ...forceFromParty(player, 0x9a3b3b, true, world.player.skills.tactics, world.player.skills.leadership), heroLevel: world.player.level },
     forceFromParty(enemy, FACTIONS[enemy.factionId]?.color ?? 0x777777, false, 0, 2),
     biome,
   );
@@ -240,6 +240,10 @@ function startBattle(enemyId: number): void {
       battleSim.setFormation(0, g, next);
     },
     onMute: () => toggleMute(),
+    onWeapon: (w) => {
+      if (battleSim) battleSim.playerInput.weapon = w;
+      battleView?.setWeapon(w);
+    },
     onSpeed: (s) => {
       battleSpeed = s;
     },

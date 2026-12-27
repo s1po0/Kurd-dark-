@@ -67,6 +67,7 @@ const PAIRS: [string, string][] = [
   ['Advance', 'پێشڕەوی'],
   ['Follow', 'شوێنکەوتن'],
   ['Retreat', 'کشانه'],
+  ['Level', 'ئاست'],
   ['Orders', 'فەرمانەکان'],
   ['Formation', 'ڕیزبەندی'],
   ['shieldwall', 'دیواری قەڵغان'],
