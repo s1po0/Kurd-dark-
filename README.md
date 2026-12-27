@@ -50,6 +50,7 @@ Deploy: GitHub Pages via `.github/workflows/pages.yml` (auto on push to main) â†
 Full design document: [`docs/GDD.md`](docs/GDD.md) â€” systems, formulas, unit stats, faction lore, acceptance criteria.
 Changelog: [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
 RPG mode plan (M16): [`docs/PLAN-RPG.md`](docs/PLAN-RPG.md).
+Companions plan (Bannerlord-style heroes): [`docs/PLAN-COMPANIONS.md`](docs/PLAN-COMPANIONS.md).
 Asset sources & licenses: [`CREDITS.md`](CREDITS.md).
 Upstream agent skills manifest: [`skills/upstream/README.md`](skills/upstream/README.md).
 

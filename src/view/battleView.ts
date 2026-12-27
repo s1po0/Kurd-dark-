@@ -25,6 +25,8 @@ export class BattleView {
   private drawn = new Map<number, { x: number; z: number; moved: number }>();
   /** Simple figures shown until (or unless) the character models load. */
   private fallback: THREE.InstancedMesh[] = [];
+  /** Task 1: fallback soldiers are always visible until the army assets load. */
+  private fallbackActive = true;
   /** Time until which a struck unit is drawn white. */
   private flash = new Map<number, number>();
   readonly heroPosition = new THREE.Vector3();
@@ -223,6 +225,11 @@ export class BattleView {
     this.armyAssets = a;
     for (let i = 0; i < n; i++) this.aPhase.setX(i, (i * 0.618) % 1);
     this.aPhase.needsUpdate = true;
+    this.fallbackActive = false;
+    for (const im of this.fallback) {
+      im.count = 0;
+      im.visible = false;
+    }
   }
 
   /** A ring of snow-capped Zagros peaks around the field. */
@@ -339,18 +346,23 @@ export class BattleView {
           else if ((this.flash.get(u.id) ?? 0) > t) this.color.setRGB(3, 3, 3);
           this.aTint.setXYZ(iArmy, this.color.r, this.color.g, this.color.b);
           iArmy++;
-        } else if (!this.army) {
+        } else if (this.fallbackActive) {
           this.color.setHex(sim.forces[u.side].color);
-          if ((this.flash.get(u.id) ?? 0) > t) this.color.setRGB(3, 3, 3);
-          if (archer) this.fallback[2].setMatrixAt(fb[2]++, this.m);
-          else this.fallback[0].setMatrixAt(fb[0]++, this.m);
+          if (dead) this.color.multiplyScalar(0.55);
+          else if ((this.flash.get(u.id) ?? 0) > t) this.color.setRGB(3, 3, 3);
+          if (archer) {
+            this.fallback[2].setColorAt(fb[2], this.color);
+            this.fallback[2].setMatrixAt(fb[2]++, this.m);
+          } else this.fallback[0].setMatrixAt(fb[0]++, this.m);
           this.fallback[1].setColorAt(fb[1], this.color);
           this.fallback[1].setMatrixAt(fb[1]++, this.m);
         }
-        if (archer) {
-          if (iBow < this.bow.instanceMatrix.count) this.bow.setMatrixAt(iBow++, this.m);
-        } else if (iSpear < this.spear.instanceMatrix.count) {
-          this.spear.setMatrixAt(iSpear++, this.m);
+        if (!this.fallbackActive) {
+          if (archer) {
+            if (iBow < this.bow.instanceMatrix.count) this.bow.setMatrixAt(iBow++, this.m);
+          } else if (iSpear < this.spear.instanceMatrix.count) {
+            this.spear.setMatrixAt(iSpear++, this.m);
+          }
         }
       }
 
