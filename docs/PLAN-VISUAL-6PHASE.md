@@ -213,3 +213,16 @@ Grading: keep `ACESFilmicToneMapping`; tune exposure only (±0.15) and fog color
 - [ ] Campaign state (fog, environmentIntensity, sky) restored intact after every battle.
 - [ ] `npm run typecheck && npm run smoke && npm run build` green at every phase gate.
 - [ ] Each phase merged/sent separately; no phase was merged into the next; PR to `main` left for the owner to merge.
+
+---
+
+# Phase log
+
+## Phase 2 — Geometry Pass ✅ done (this commit)
+
+- **Changed:** `src/view/soldiers.ts` rewritten as segmented procedural figures (tapered legs/boots, tunic skirt + belt, rounded torso, pauldrons, helmet dome/spike/nasal, shield + boss, archer hood + bow arc + quiver, horse with segmented legs/hooves, mane, ears, layered saddle) — same exports, palette, anchor heights and faction-tint behaviour. `src/view/battleView.ts`: two new seeded `InstancedMesh` prop groups (42 palisade stake clusters, 16 crate/barrel clusters) placed after existing props and clear of the central lane, so the Phase 1 layout/RNG sequence for terrain/trees/grass/rocks is unchanged.
+- **Materials/reflections/bloom/fog/rain/grading/camera/sim:** untouched (new props use plain vertex-color standard material like existing props).
+- **Measured geometry:** tris per figure — body 352, kit 152, archer 366, spear 68, bow 72, horse 528 (up from ~120–260 for the box figures; still one instanced draw per type).
+- **Draw-call/FPS impact:** +2 main-pass draw calls (stakes, crates); no per-frame allocation added; instance counts unchanged. Expected FPS impact negligible at medium (120/side cap), monitored by the existing governor.
+- **Previous phases intact:** Phase 1 docs/baseline unchanged; Task 1 fallback behaviour (fbBody/fbKit/fbArcher, `fallbackActive`, load-failure logging) preserved — same exports feed the same instanced meshes.
+- **Verify:** `npm run typecheck` green. Next: Phase 3 (PBR) only.

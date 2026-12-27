@@ -3,7 +3,7 @@ import { BattleSim, FIELD_SIZE, battleHeight } from '../battle/battleSim';
 import { Biome } from '../core/types';
 import { Rng } from '../core/rng';
 import { buildSpear, buildBow, buildHorse, buildSoldierBody, buildSoldierKit, buildArcherBody } from './soldiers';
-import { mergeParts, cyl, cone, ico } from './geometry';
+import { mergeParts, box, cyl, cone, ico } from './geometry';
 import { Flag } from './flags';
 import { unitCapPerSide } from '../core/settings';
 import { loadCharacterBase, loadArmyAssets, HeroFigure, DEFAULT_APPEARANCE, type CharacterBase, type ArmyAssets, type Appearance } from './characters';
@@ -154,6 +154,66 @@ export class BattleView {
       }
       rocks.castShadow = true;
       this.group.add(rocks);
+    }
+
+    // Phase 2 geometry: battlefield props as single InstancedMesh groups each.
+    // Placed after the existing props so seeded layout above is unchanged;
+    // positions keep clear of the central fighting lane (|x| < 16, |z| < 30).
+    {
+      const stakeGeo = mergeParts([
+        cyl(0.02, 0.07, 1.5, 5, -0.22, 0.62, 0, 0x5f4a34, 0, 0.18),
+        cone(0.07, 0.3, 5, -0.35, 1.42, 0, 0x6b4f33),
+        cyl(0.02, 0.07, 1.7, 5, 0, 0.72, 0.05, 0x6b4f33),
+        cone(0.07, 0.3, 5, 0, 1.68, 0.05, 0x7a5c3e),
+        cyl(0.02, 0.07, 1.5, 5, 0.22, 0.62, 0, 0x5f4a34, 0, -0.18),
+        cone(0.07, 0.3, 5, 0.35, 1.42, 0, 0x6b4f33),
+      ]);
+      const stakeCount = 42;
+      const stakes = new THREE.InstancedMesh(
+        stakeGeo,
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
+        stakeCount,
+      );
+      let placed = 0;
+      for (let attempt = 0; attempt < stakeCount * 4 && placed < stakeCount; attempt++) {
+        const x = rng.range(-56, 56);
+        const z = rng.range(-56, 56);
+        if (Math.abs(x) < 18 && Math.abs(z) < 30) continue;
+        const s = rng.range(0.8, 1.25);
+        this.pv.set(x, battleHeight(x, z, sim.seed, sim.biome) - 0.05, z);
+        this.sc.set(s, s, s);
+        this.q.setFromEuler(new THREE.Euler(0, rng.next() * 6.28, 0));
+        this.m.compose(this.pv, this.q, this.sc);
+        stakes.setMatrixAt(placed++, this.m);
+      }
+      stakes.count = placed;
+      stakes.castShadow = true;
+      this.group.add(stakes);
+
+      const crateGeo = mergeParts([
+        box(0.85, 0.65, 0.85, 0, 0.33, 0, 0x7a5c3e),
+        box(0.62, 0.5, 0.62, 0.1, 0.9, 0.05, 0x6b4f33, 0.4),
+        cyl(0.26, 0.3, 0.75, 7, 0.75, 0.38, 0.15, 0x5f4a34),
+        cyl(0.31, 0.31, 0.05, 7, 0.75, 0.55, 0.15, 0x3a2a20),
+      ]);
+      const crateCount = 16;
+      const crates = new THREE.InstancedMesh(
+        crateGeo,
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
+        crateCount,
+      );
+      for (let k = 0; k < crateCount; k++) {
+        const x = (rng.next() < 0.5 ? -1 : 1) * rng.range(14, 30);
+        const z = (rng.next() < 0.5 ? -1 : 1) * rng.range(32, 52);
+        const s = rng.range(0.85, 1.3);
+        this.pv.set(x, battleHeight(x, z, sim.seed, sim.biome), z);
+        this.sc.set(s, s, s);
+        this.q.setFromEuler(new THREE.Euler(0, rng.next() * 6.28, 0));
+        this.m.compose(this.pv, this.q, this.sc);
+        crates.setMatrixAt(k, this.m);
+      }
+      crates.castShadow = true;
+      this.group.add(crates);
     }
 
     const n = sim.units.length;
