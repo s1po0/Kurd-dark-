@@ -115,6 +115,8 @@ export class BattleView {
       this.group.add(trees);
     }
 
+    this.addMountains(rng);
+
     const grassy = sim.biome === Biome.Plains || sim.biome === Biome.Farmland || sim.biome === Biome.Hills;
     const rocky = sim.biome === Biome.Hills || sim.biome === Biome.Mountains || sim.biome === Biome.Snow;
     if (grassy || rocky) {
@@ -221,6 +223,24 @@ export class BattleView {
     this.armyAssets = a;
     for (let i = 0; i < n; i++) this.aPhase.setX(i, (i * 0.618) % 1);
     this.aPhase.needsUpdate = true;
+  }
+
+  /** A ring of snow-capped Zagros peaks around the field. */
+  private addMountains(rng: Rng): void {
+    const peak = mergeParts([cone(1, 1, 7, 0, 0.5, 0, 0x6f6a62), cone(0.32, 0.32, 7, 0, 0.845, 0, 0xe8ecef)]);
+    const n = 34;
+    const ring = new THREE.InstancedMesh(peak, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), n);
+    for (let k = 0; k < n; k++) {
+      const angle = (k / n) * Math.PI * 2 + rng.range(-0.08, 0.08);
+      const r = rng.range(150, 210);
+      const h = rng.range(22, 55);
+      this.pv.set(Math.sin(angle) * r, -3, Math.cos(angle) * r);
+      this.sc.set(h * rng.range(1, 1.7), h, h * rng.range(1, 1.7));
+      this.q.setFromEuler(new THREE.Euler(0, rng.next() * 6.28, 0));
+      this.m.compose(this.pv, this.q, this.sc);
+      ring.setMatrixAt(k, this.m);
+    }
+    this.group.add(ring);
   }
 
   setWeapon(w: HeroWeapon): void {
